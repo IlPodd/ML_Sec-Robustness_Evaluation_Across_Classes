@@ -1,0 +1,135 @@
+"""Command line: ``classrobust run`` attacks models, ``classrobust report`` summarises them."""
+
+from __future__ import annotations
+
+import argparse
+import math
+import platform
+import time
+from datetime import datetime, timezone
+from importlib.metadata import version
+from pathlib import Path
+
+from . import UsageError
+
+DEFAULT_MODELS = [
+    "Peng2023Robust",
+    "Wang2023Better_WRN-70-16",
+    "Wang2023Better_WRN-28-10",
+    "Bai2023Improving_edm",
+    "Cui2023Decoupled_WRN-28-10",
+]
+
+
+def _positive(kind):
+    def parse(text):
+        value = kind(text)
+        if not (math.isfinite(value) and value > 0):
+            raise argparse.ArgumentTypeError(f"must be positive, got {text}")
+        return value
+    return parse
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="classrobust", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    presets = ["standard", "fast", "original"]
+
+    run = sub.add_parser("run", help="attack models and store one row per image (resumable)")
+    run.add_argument("--models", nargs="+", default=DEFAULT_MODELS, metavar="NAME",
+                     help="RobustBench CIFAR-10 Linf model names (default: the five of the 2024 study)")
+    run.add_argument("--eps", nargs="+", type=_positive(float), default=[8.0], metavar="E",
+                     help="perturbation sizes in units of 1/255 (default: 8)")
+    run.add_argument("--attacks", choices=presets, default="standard")
+    size = run.add_mutually_exclusive_group()
+    size.add_argument("--per-class", type=_positive(int), metavar="N",
+                      help="first N test images of each class (default: whole test set)")
+    size.add_argument("--first-n", type=_positive(int), metavar="N",
+                      help="first N test images, whatever their class")
+    run.add_argument("--batch-size", type=_positive(int), default=128)
+    run.add_argument("--chunk-size", type=_positive(int), default=256,
+                     help="images between two saves (default: 256)")
+    run.add_argument("--seed", type=int, default=0)
+    run.add_argument("--device", help="default: cuda if available, else cpu")
+    run.add_argument("--out", type=Path, default=Path("results"))
+    run.add_argument("--data-dir", default="data")
+    run.add_argument("--model-dir", default="models")
+
+    rep = sub.add_parser("report", help="write tables and figures from stored runs")
+    rep.add_argument("--results", type=Path, default=Path("results"))
+    rep.add_argument("--attacks", choices=presets, default="standard")
+    rep.add_argument("--out", type=Path, default=Path("report"))
+    return parser
+
+
+def cmd_run(args) -> None:
+    # Imported here so that `report` and `--help` do not wait for PyTorch.
+    import torch
+    from robustbench.data import load_cifar10
+    from robustbench.utils import load_model
+
+    from .attack import PRESETS, attack_images
+    from .sampling import select_indices
+    from .store import Run
+
+    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    x, y = load_cifar10(data_dir=args.data_dir)
+    indices = select_indices(y, args.per_class, args.first_n)
+    x, y = x[indices], y[indices]
+    eps = sorted(set(args.eps))
+    n_chunks = math.ceil(len(indices) / args.chunk_size)
+
+    for name in args.models:
+        # Everything that changes the results is in `config`; resuming with other values fails.
+        run = Run.open_or_create(args.out / name / args.attacks, {
+            "model": name, "dataset": "cifar10", "norm": "Linf", "eps": eps,
+            "attacks": args.attacks, "per_class": args.per_class, "first_n": args.first_n,
+            "n_images": len(indices), "chunk_size": args.chunk_size, "seed": args.seed,
+        })
+        todo = [c for c in range(n_chunks) if not run.has_chunk(c)]
+        if not todo:
+            print(f"{name}: already complete")
+            continue
+        model = load_model(name, model_dir=args.model_dir, dataset="cifar10", threat_model="Linf")
+        # The attacks need gradients of the input only.
+        model = model.to(device).eval().requires_grad_(False)
+        run.add_session({
+            "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "device": torch.cuda.get_device_name() if device.startswith("cuda") else device,
+            "batch_size": args.batch_size,
+            "parameters": sum(p.numel() for p in model.parameters()),
+            "python": platform.python_version(),
+            **{p: version(p) for p in ("classrobust", "torch", "robustbench", "autoattack")},
+        })
+        print(f"{name}: {len(todo)} of {n_chunks} chunks to do on {device}")
+        for c in todo:
+            start = time.time()
+            part = slice(c * args.chunk_size, (c + 1) * args.chunk_size)
+            rows = attack_images(model, x[part], y[part], indices[part], eps,
+                                 PRESETS[args.attacks], args.batch_size, device, args.seed)
+            run.write_chunk(c, rows)
+            print(f"  chunk {c + 1}/{n_chunks}: {rows['broken_at'].isna().mean():.1%} robust at "
+                  f"{eps[-1]:g}/255 ({time.time() - start:.0f} s)", flush=True)
+        del model
+        if device.startswith("cuda"):
+            torch.cuda.empty_cache()
+
+
+def cmd_report(args) -> None:
+    from .report import build
+
+    print(build(args.results, args.out, args.attacks))
+    print(f"Written to {args.out}/")
+
+
+def main(argv=None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        {"run": cmd_run, "report": cmd_report}[args.command](args)
+    except UsageError as err:
+        parser.exit(2, f"classrobust: {err}\n")
+
+
+if __name__ == "__main__":
+    main()

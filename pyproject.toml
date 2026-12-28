@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "classrobust"
+version = "0.1.0"
+description = "Per-class adversarial robustness evaluation of RobustBench CIFAR-10 models"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.0",
+    "numpy",
+    "pandas>=2.0",
+    "matplotlib>=3.7",
+    # RobustBench imports pkg_resources, which setuptools has since removed.
+    "setuptools<81",
+    # Pinned to a commit: RobustBench is not kept up to date on PyPI. It pins AutoAttack in turn.
+    "robustbench @ git+https://github.com/RobustBench/robustbench.git@78fcc9e48a07a861268f295a777b975f25155964",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+classrobust = "classrobust.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
