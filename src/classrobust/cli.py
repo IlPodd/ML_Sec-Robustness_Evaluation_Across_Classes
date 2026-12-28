@@ -101,12 +101,13 @@ def cmd_run(args) -> None:
             "python": platform.python_version(),
             **{p: version(p) for p in ("classrobust", "torch", "robustbench", "autoattack")},
         })
-        print(f"{name}: {len(todo)} of {n_chunks} chunks to do on {device}")
+        print(f"{name}: {len(todo)} of {n_chunks} chunks to do on {device}", flush=True)
         for c in todo:
             start = time.time()
             part = slice(c * args.chunk_size, (c + 1) * args.chunk_size)
             rows = attack_images(model, x[part], y[part], indices[part], eps,
-                                 PRESETS[args.attacks], args.batch_size, device, args.seed)
+                                 PRESETS[args.attacks], args.batch_size, device, args.seed,
+                                 progress=True)
             run.write_chunk(c, rows)
             print(f"  chunk {c + 1}/{n_chunks}: {rows['broken_at'].isna().mean():.1%} robust at "
                   f"{eps[-1]:g}/255 ({time.time() - start:.0f} s)", flush=True)

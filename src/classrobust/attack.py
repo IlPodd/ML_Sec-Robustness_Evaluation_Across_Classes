@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pandas as pd
 import torch
 from autoattack import AutoAttack
@@ -43,6 +45,7 @@ def attack_images(
     batch_size: int,
     device: str,
     seed: int = 0,
+    progress: bool = False,
 ) -> pd.DataFrame:
     """Find the smallest epsilon (in units of 1/255) at which each image is misclassified.
 
@@ -72,6 +75,9 @@ def attack_images(
         for name in attacks:
             if len(alive) == 0:
                 break
+            if progress:  # announced first, since a single attack can take many minutes
+                print(f"    eps {eps:g}/255, {name} on {len(alive)} images...", end=" ", flush=True)
+            start = time.time()
             # One attack per call, so that we know which one broke each image.
             adversary.attacks_to_run = [name]
             x_adv, pred = adversary.run_standard_evaluation(
@@ -85,6 +91,8 @@ def attack_images(
             for i in hit.tolist():
                 broken_by[i] = name
             alive = alive[~broken]
+            if progress:
+                print(f"{len(hit)} broken ({time.time() - start:.0f} s)", flush=True)
 
     return pd.DataFrame({
         "index": list(indices),

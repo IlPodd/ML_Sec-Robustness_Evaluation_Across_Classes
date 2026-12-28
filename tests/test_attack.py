@@ -97,6 +97,7 @@ def test_command_line_end_to_end(problem, tmp_path, monkeypatch, capsys):
     argv = ["run", "--models", "A", "B", "--eps", "2", "1", "--attacks", "fast",
             "--chunk-size", "25", "--batch-size", "16", "--device", "cpu", "--out", str(out)]
     cli.main(argv)
+    assert "eps 1/255, apgd-ce on 25 images..." in capsys.readouterr().out
     part = out / "A" / "fast" / "parts" / "00001.csv"
     before = part.read_text()
 
