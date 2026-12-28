@@ -1,0 +1,79 @@
+# Robustness evaluation across classes
+
+Does an adversarially robust image classifier protect all of its classes equally? This project attacks [RobustBench](https://robustbench.github.io) CIFAR-10 models with [AutoAttack](https://github.com/fra31/auto-attack) (L∞) and reports accuracy per class, with confidence intervals.
+
+It began as a [2024 study](archive/) of five models on 500 images, where `cat` came out far weaker than the average suggests. This version replaces that study's hand-copied numbers with a reproducible pipeline. **It has not been run on the real models yet**, so there are no new results here.
+
+## Quick start
+
+A GPU is needed in practice. On Colab, open [`notebooks/colab.ipynb`](https://colab.research.google.com/github/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes/blob/main/notebooks/colab.ipynb), which saves to your Drive. Elsewhere:
+
+```bash
+pip install .
+```
+
+```bash
+classrobust run --models Wang2023Better_WRN-28-10
+```
+
+```bash
+classrobust report
+```
+
+`run` downloads CIFAR-10 and the model weights, and stores results in `results/`. It saves after every chunk of images; repeat the same command to resume after an interruption. `report` writes `report.md`, `summary.csv` and three figures to `report/`.
+
+## Options that matter
+
+**Attacks** (`--attacks`):
+
+| Preset | Attacks | Use |
+|---|---|---|
+| `standard` (default) | APGD-CE, APGD-T, FAB-T, Square | The RobustBench protocol |
+| `fast` | APGD-CE, APGD-T | Sweeps over ε; skips the two slowest attacks |
+| `original` | APGD-CE, APGD-DLR | Comparison with the 2024 study; weaker, no targeted attack |
+
+**Images**: the whole test set by default (1,000 per class). `--per-class N` takes the first N of each class. `--first-n 500` gives the sample of the 2024 study. As a guide, the 95% interval for a class at 50% accuracy is about ±13 points with 50 images, ±7 with 200 and ±3 with 1,000.
+
+**Perturbation sizes**: `--eps 1 2 3 4 5 6 7 8`, in units of 1/255. The default is 8.
+
+**Cost**: in 2024, on an A100 with batches of 16, 500 images at ε = 8/255 took 20 minutes of FAB alone on a WideResNet-28-10, and 2 to 3.5 hours on the larger models. Time a small run (`--per-class 10`) before a full one, and raise `--batch-size` as far as memory allows.
+
+## How it works
+
+- **One attack run, per-image results.** Each row records the image, its class, the smallest ε that broke it, which attack did, and the class it was mistaken for. Overall and per-class figures all come from these rows.
+- **Broken images are not attacked again** at larger ε, since the same adversarial example is still allowed there. This saves time and means accuracy can never rise with ε. In a sweep, accuracy at the largest ε can therefore come out slightly lower than with that ε alone.
+- **Every adversarial example is checked** to be within ε and to have valid pixel values.
+- **Clean errors and attack damage are kept apart.** In `summary.csv`, `accuracy` is over all images and `survival` only over those classified correctly without an attack.
+- **Settings are recorded** in `run.json` with library versions. Resuming with different settings is refused.
+
+## Checking against RobustBench
+
+A full `standard` run at ε = 8/255 should land close to the published values (from RobustBench at the pinned commit):
+
+| Model | Clean | AutoAttack |
+|---|---|---|
+| Peng2023Robust | 93.27% | 71.07% |
+| Wang2023Better_WRN-70-16 | 93.25% | 70.69% |
+| Bai2023Improving_edm | 95.23% | 68.06% |
+| Cui2023Decoupled_WRN-28-10 | 92.16% | 67.73% |
+| Wang2023Better_WRN-28-10 | 92.44% | 67.31% |
+
+Any CIFAR-10 L∞ model in RobustBench can be passed to `--models`.
+
+## Known limits
+
+- Bai2023Improving_edm cannot be loaded without a GPU.
+- Intervals cover the choice of test images, not the randomness of the attacks or of training.
+- RobustBench loads its checkpoints with `torch.load`. Since PyTorch 2.6 this rejects files containing anything but plain weights. If a model fails with a `weights_only` error and you trust the file, set `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`; this lets the file run code on your machine.
+
+## Development
+
+```bash
+pip install -e '.[dev]'
+```
+
+```bash
+pytest
+```
+
+The tests take about a minute on a CPU and download nothing. They run the real AutoAttack on a linear model, for which the exact breaking ε of each image is known.
