@@ -1,4 +1,4 @@
-"""Per-class adversarial robustness evaluation of RobustBench CIFAR-10 models."""
+"""Per-class robustness evaluation of image classifiers."""
 
 CLASSES = (
     "airplane", "automobile", "bird", "cat", "deer",

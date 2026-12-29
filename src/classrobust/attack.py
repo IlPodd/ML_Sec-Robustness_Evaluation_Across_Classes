@@ -18,6 +18,18 @@ PRESETS = {
     "original": ("apgd-ce", "apgd-dlr"),
 }
 
+
+def attacks_for(preset: str, n_classes: int) -> tuple[str, ...]:
+    """The attacks of a preset that work with this number of classes.
+
+    The loss of APGD-DLR needs three classes and that of APGD-T four. FAB-T has no such
+    limit and takes their place.
+    """
+    needs = {"apgd-dlr": 3, "apgd-t": 4}
+    names = ["fab-t" if n_classes < needs.get(a, 0) else a for a in PRESETS[preset]]
+    return tuple(dict.fromkeys(names))
+
+
 COLUMNS = ["index", "label", "clean_pred", "broken_at", "broken_by", "adv_pred"]
 
 
@@ -46,6 +58,7 @@ def attack_images(
     device: str,
     seed: int = 0,
     progress: bool = False,
+    on_broken=None,
 ) -> pd.DataFrame:
     """Find the smallest epsilon (in units of 1/255) at which each image is misclassified.
 
@@ -55,9 +68,12 @@ def attack_images(
 
     Returns one row per image. ``broken_at`` is 0 for images misclassified without any
     attack and NaN for images that survive the largest epsilon. ``adv_pred`` is the class
-    predicted on the first adversarial example found.
+    predicted on the first adversarial example found. ``on_broken(positions, x_adv, eps)`` is
+    called after each attack that breaks something.
     """
     clean = predict(model, x, batch_size, device)
+    with torch.no_grad():
+        n_classes = model(x[:1].to(device)).shape[1]
     correct = clean == y
     broken_at = torch.full((len(y),), float("nan"), dtype=torch.float64)
     broken_at[~correct] = 0.0
@@ -72,6 +88,10 @@ def attack_images(
             model, norm="Linf", eps=eps / 255, seed=seed,
             version="standard", device=device, verbose=False,
         )
+        # Targeted attacks try the 9 most likely wrong classes, or all of them if there are fewer.
+        n_wrong = n_classes - 1
+        adversary.apgd_targeted.n_target_classes = min(9, n_wrong)
+        adversary.fab.n_target_classes = min(9, n_wrong)
         for name in attacks:
             if len(alive) == 0:
                 break
@@ -90,6 +110,8 @@ def attack_images(
             adv_pred[hit] = pred[broken]
             for i in hit.tolist():
                 broken_by[i] = name
+            if on_broken is not None and len(hit):
+                on_broken(hit.tolist(), x_adv[broken], eps)
             alive = alive[~broken]
             if progress:
                 print(f"{len(hit)} broken ({time.time() - start:.0f} s)", flush=True)

@@ -1,5 +1,5 @@
-"""Command line: ``run`` attacks models, ``report`` summarises them, ``frontiers`` analyses
-published attack results without a GPU."""
+"""Command line: ``check`` tests your own model on your own images. ``run`` attacks CIFAR-10
+models, ``report`` summarises them, ``frontiers`` analyses published attack results."""
 
 from __future__ import annotations
 
@@ -35,6 +35,25 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="classrobust", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     presets = ["standard", "fast", "original"]
+
+    chk = sub.add_parser("check", help="test a model on a folder of images and write an HTML report")
+    chk.add_argument("model", help="Hugging Face image classification model (ORG/NAME or a local folder), "
+                                   "or a CLIP name as in `run`, which needs no matching labels")
+    chk.add_argument("images", type=Path, help="folder with one subfolder of images per class")
+    chk.add_argument("--labels", type=Path, metavar="FILE",
+                     help="JSON object from folder names to the model's class names or numbers")
+    chk.add_argument("--per-class", type=_positive(int), default=20, metavar="N",
+                     help="images per class at most, chosen at random (default: 20)")
+    chk.add_argument("--eps", nargs="+", type=_positive(float), default=[0.25, 0.5, 1.0, 2.0, 4.0],
+                     metavar="E", help="attack sizes in units of 1/255 (default: 0.25 0.5 1 2 4)")
+    chk.add_argument("--attacks", choices=["none", *presets], default="fast",
+                     help="`none` tests only noise, blur, contrast and compression, and is quick on a "
+                          "CPU (default: fast)")
+    chk.add_argument("--no-examples", action="store_true", help="leave your images out of the report")
+    chk.add_argument("--batch-size", type=_positive(int), default=32)
+    chk.add_argument("--seed", type=int, default=0)
+    chk.add_argument("--device", help="default: cuda if available, else cpu")
+    chk.add_argument("--out", type=Path, default=Path("check_report"))
 
     run = sub.add_parser("run", help="attack models and store one row per image (resumable)")
     run.add_argument("--models", nargs="+", default=DEFAULT_MODELS, metavar="NAME",
@@ -72,6 +91,12 @@ def build_parser() -> argparse.ArgumentParser:
     fro.add_argument("--data-dir", type=Path, default=Path("data/frontiers"))
     fro.add_argument("--out", type=Path, default=Path("docs/frontiers"))
     return parser
+
+
+def cmd_check(args) -> None:
+    from .check import run_check
+
+    run_check(args)
 
 
 def cmd_run(args) -> None:
@@ -156,7 +181,7 @@ def main(argv=None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        {"run": cmd_run, "report": cmd_report, "frontiers": cmd_frontiers}[args.command](args)
+        {"check": cmd_check, "run": cmd_run, "report": cmd_report, "frontiers": cmd_frontiers}[args.command](args)
     except UsageError as err:
         parser.exit(2, f"classrobust: {err}\n")
 
