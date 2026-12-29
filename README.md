@@ -16,15 +16,30 @@ pip install git+https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Cl
 classrobust check timm/resnet18.a3_in1k path/to/images
 ```
 
-This is the start of [the page](docs/check/report.html) for that model on 200 images of [Imagenette](https://github.com/fastai/imagenette), ten ImageNet classes. It took 18 minutes on four CPU cores. The model takes 8 of 20 churches for monasteries, and blur hides garbage trucks from it.
+This is the start of [the page](docs/check/report.html) for that model on 200 images of [Imagenette](https://github.com/fastai/imagenette), ten ImageNet classes. It took about ten minutes on four CPU cores. The model takes 8 of 20 churches for monasteries, and blur hides garbage trucks from it.
 
 ![Report of classrobust check](docs/check/report.png)
 
 - **Model**: any single-label image classification model on Hugging Face, or a local folder in that format. CLIP names (see [below](#clip-models)) also work, and take the classes from your folder names.
-- **Folders** must be named after the model's classes. If they are not, pass `--labels labels.json` with, for example, `{"my_folder": "model class"}`. The error message suggests similar names.
-- **Cost**: attacks need a GPU for anything but a handful of images. `--attacks none` skips them and takes seconds to minutes on a CPU. On Colab, use [`notebooks/check_colab.ipynb`](notebooks/check_colab.ipynb).
+- **Folders** must be named after the model's classes. ImageNet codes such as `n03028079` also work. For any other names, pass `--labels labels.json` with, for example, `{"my_folder": "model class"}`. The error message suggests similar names.
+- **Cost**: the attack takes 180 gradients per image, so a few hundred images need a GPU, or patience with a small model. `--attacks none` skips it and takes seconds to minutes on a CPU. On Colab, use [`notebooks/check_colab.ipynb`](notebooks/check_colab.ipynb).
 - **Weak classes are named only when chance is an unlikely explanation**, given the number of images. The default is 20 per class; `--per-class 50` finds smaller gaps.
 - **The page contains up to three of your images** as examples of attacks. `--no-examples` leaves them out. Nothing is uploaded.
+
+### In GitHub Actions
+
+The same check can guard a model in your own repository. It fails when any class drops below the accuracy you ask for, and attaches the report to the run.
+
+```yaml
+- uses: actions/checkout@v6
+- uses: IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes@main
+  with:
+    model: my_model            # a folder in your repository, or a Hugging Face name
+    images: validation_images  # one subfolder per class
+    require: unchanged=60 blur=30
+```
+
+`require` accepts `unchanged`, `noise`, `blur`, `contrast`, `jpeg` and, with `attacks: minimum`, `attack@1` for an attack at 1/255. On the command line it is `--require`. With few images per class an accuracy moves by chance, so leave some room. Other inputs are listed in [`action.yml`](action.yml).
 
 ## Results on CIFAR-10 models
 
@@ -78,11 +93,11 @@ CLIP matches images with sentences, so one sentence per class turns it into a cl
 | `hf-hub:ORG/NAME` | Any other open_clip model on Hugging Face |
 
 ```bash
-classrobust run --models clip-b32 clip-b32-fare4 --attacks fast --eps 0.25 0.5 1 2 4 8 --per-class 100
+classrobust run --models clip-b32 clip-b32-fare4 --attacks minimum --eps 0.25 0.5 1 2 4 8 --per-class 100
 ```
 
 ```bash
-classrobust report --attacks fast --eps 2
+classrobust report --attacks minimum --eps 2
 ```
 
 - The attack changes the original 32×32 image and the model enlarges it, so ε means the same as for the CIFAR-10 models above. Results where the enlarged image is attacked are not comparable.
@@ -96,7 +111,10 @@ classrobust report --attacks fast --eps 2
 |---|---|---|
 | `standard` (default) | APGD-CE, APGD-T, FAB-T, Square | The RobustBench protocol |
 | `fast` | APGD-CE, APGD-T | Sweeps over ε; skips the two slowest attacks |
+| `minimum` | FMN with restarts | Finds the smallest ε for each image, so one run covers every ε. The default of `check` |
 | `original` | APGD-CE, APGD-DLR | Comparison with the 2024 study; weaker, no targeted attack |
+
+`minimum` is [FMN](https://arxiv.org/abs/2102.12827) (Pintor et al., 2021), repeated towards the five likeliest wrong classes, with 180 gradients per image in total. Compared with `fast`, which uses up to 1,000 per ε, it left as many images standing: 59 of 300 for both at 8/255 on a small adversarially trained CIFAR-10 network, and on an ImageNet ResNet-18 37 of 120 for both at 0.25/255, and 6 against 5 at 0.5/255. On large robust models it is untested, so use `standard` for numbers to compare with RobustBench.
 
 **Images**: the whole test set by default (1,000 per class). `--per-class N` takes the first N of each class. `--first-n 500` gives the sample of the 2024 study. As a guide, the 95% interval for a class at 50% accuracy is about ±13 points with 50 images, ±7 with 200 and ±3 with 1,000.
 

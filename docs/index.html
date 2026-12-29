@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Class robustness</title>
+<meta name="description" content="Which classes does an image classifier fail on, with and without adversarial attacks? A study of 20 published models and a tool to check your own.">
+<style>
+@font-face{font-family:Hanken;src:url(site/hanken-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#071a2e);--ink:light-dark(#0a2540,#eaf4fc);--soft:light-dark(#4b6076,#a6bdd1);
+--line:light-dark(#d5e0ea,#25415c);--code:light-dark(#eef4f9,#0f2b47);--pink:#ff5c8a;--sky:#8fd3ff;--bar:light-dark(#2b7fb8,#8fd3ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Hanken,system-ui,sans-serif;overflow-x:clip}
+section,footer,header{padding:clamp(36px,5vw,72px) max(5vw,18px)}
+.in{max-width:1180px;margin:auto}
+h1{font-size:clamp(34px,5vw,54px);line-height:1.06;font-weight:350;letter-spacing:-.02em;margin:0 0 14px;max-width:20ch;text-wrap:balance}
+h2{font-size:clamp(26px,3.2vw,36px);line-height:1.12;font-weight:400;letter-spacing:-.012em;margin:0 0 14px;max-width:26ch;text-wrap:balance}
+h3{font-size:18px;font-weight:650;margin:0 0 4px}
+p{margin:0 0 14px;max-width:66ch}a{color:inherit;text-underline-offset:3px}
+.soft{color:var(--soft)}.small{font-size:15px}
+header{background:#0a2540;color:#fff;padding-bottom:clamp(24px,3vw,40px)}
+header p{color:#c9deef;font-size:19px}header .small{color:#a9c4da;font-size:15px}
+.links{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0 0 28px}.links a{padding:6px 0}
+.play{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:16px 48px}
+#lines{display:block;width:100%;height:clamp(260px,34vw,400px);overflow:visible}
+#lines text{fill:#a9c4da;font-size:14px}#lines path{fill:none;stroke:var(--sky);stroke-opacity:.38;stroke-width:1.5}
+#lines path.on{stroke:var(--pink);stroke-opacity:1;stroke-width:3.5}#lines line{stroke:#fff3}#lines .cur{stroke:#fff;stroke-width:1.5}
+#lines circle{fill:var(--sky)}#lines circle.on{fill:var(--pink)}
+label{display:block;margin-top:10px}label b{font-variant-numeric:tabular-nums}
+input[type=range]{display:block;width:calc(100% - 26px);margin:4px 0 0 26px;height:44px;accent-color:var(--pink);cursor:pointer}
+#rank{list-style:none;margin:0;padding:0;display:grid;font-variant-numeric:tabular-nums}
+#rank button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:92px 1fr 44px;gap:10px;align-items:center;width:100%;min-height:34px;cursor:pointer}
+#rank button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#rank i{display:block;height:12px;border-radius:0 3px 3px 0;background:var(--sky);opacity:.55}
+#rank span:last-child{text-align:right}#rank .on{font-weight:700}#rank .on i{background:var(--pink);opacity:1}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 64px;align-items:start}
+.fails{display:grid;gap:3px;font-size:15px;font-variant-numeric:tabular-nums}
+.fails div{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center}
+.fails .b{display:flex;align-items:center;gap:8px;height:24px}.fails .b i{height:18px;border-radius:0 3px 3px 0;background:var(--bar)}
+.fails .hot i{background:var(--pink)}
+.big{font-size:clamp(56px,8vw,96px);font-weight:300;line-height:1;letter-spacing:-.03em;margin:0 0 6px}
+.tint{background:light-dark(#eef6fc,#0a2540)}
+pre{background:var(--code);padding:14px 16px;border-radius:6px;overflow-x:auto;margin:0 0 12px;font:15px/1.5 ui-monospace,Consolas,monospace}
+.tint pre{background:light-dark(#fff,#071a2e)}
+dl{margin:14px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 48px}dt{font-weight:650}dd{margin:0;color:var(--soft)}
+.shot{display:block;border-radius:6px;overflow:hidden;border:1px solid var(--line)}.shot img{display:block;width:100%;height:auto}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 48px;margin-top:26px}.three p{color:var(--soft);margin:0}
+.scroll{overflow-x:auto;margin-top:30px}table{border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:9px 0 9px 28px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{font-weight:500;color:var(--soft)}
+footer{background:#0a2540;color:#c9deef;font-size:15px}footer h2{color:#fff;font-size:20px;font-weight:600}
+@media(max-width:800px){.play,.two,.three,dl{grid-template-columns:minmax(0,1fr)}.play{gap:20px}}
+@media(max-width:600px){table{font-size:14px}th,td{padding-left:12px}}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>Robust image classifiers protect cars better than cats</h1>
+  <p>Models trained to resist attacks are judged by their average accuracy. Split it by class and the protection is uneven. Drag the slider to strengthen the attack.</p>
+  <nav class="links"><a href="#check">Check your own model</a><a href="https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes">Code on GitHub</a><a href="https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes/blob/main/docs/frontiers/report.md">Full analysis</a></nav>
+  <div class="play">
+    <div>
+      <svg id="lines" role="img" aria-label="Accuracy of ten classes as the attack gets stronger. The list beside it has the values."></svg>
+      <label for="eps">Attack strength: each pixel may change by <b id="now">8</b>/255</label>
+      <input id="eps" type="range" min="0" max="16" step="0.25" value="8">
+    </div>
+    <ul id="rank" aria-label="Classes from weakest to strongest"></ul>
+  </div>
+  <p class="small" style="margin-top:22px">Share of images still classified correctly, averaged over 17 published CIFAR-10 models. The usual test is 8/255, where cat is the weakest class in 16 of the 17. At very small or large strengths, 1,000 test images are too few to say which class is weakest.</p>
+</div></header>
+
+<section><div class="in two">
+  <div>
+    <h2>The models fail on the same pictures</h2>
+    <p class="big">25%</p>
+    <p>of the images are broken in all ten of the best models. If models failed on unrelated images within each class, it would be 0.3%.</p>
+    <p class="soft">So the weakness seems to lie largely in the images, not only in each model. It is not proof: the models are trained in similar ways and may share weaknesses for that reason.</p>
+  </div>
+  <div>
+    <h3>In how many of the ten best models is an image broken?</h3>
+    <p class="soft small">Share of the 1,000 images, attack strength 8/255</p>
+    <div class="fails" id="fails"></div>
+  </div>
+</div></section>
+
+<section class="tint" id="check"><div class="in two">
+  <div>
+    <h2>Check your own model</h2>
+    <p>Give the tool an image classifier from Hugging Face and a folder of images, one subfolder per class. It writes a page saying which classes fail, what they are mistaken for, and how the model copes with noise, blur, compression and attacks.</p>
+    <pre>pip install git+https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes.git</pre>
+    <pre>classrobust check timm/resnet18.a3_in1k path/to/images</pre>
+    <p class="small"><a href="https://colab.research.google.com/github/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes/blob/main/notebooks/check_colab.ipynb">Try it on Colab</a> without installing anything. It also runs as a <a href="https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes#in-github-actions">GitHub Action</a> that fails when a class drops too low.</p>
+  </div>
+  <div><a class="shot" href="check/report.html"><img src="check/table.png" width="1748" height="926" loading="lazy" alt="Table of the report: accuracy of ten classes, unchanged, after noise, blur, low contrast and JPEG compression, and under attack."></a><p class="small" style="margin-top:10px"><a href="check/report.html">Open the full report</a></p></div>
+</div><div class="in" style="margin-top:36px">
+    <h3>What it found in an ordinary ResNet-18</h3>
+    <!--FINDINGS--><dl><div><dt>Weak even without changes: church</dt><dd>3 of 20 correct, against 65% for the other classes.</dd></div><div><dt>Most harmful everyday change: noise</dt><dd>It breaks 51% of the images that were correct before.</dd></div><div><dt>Classes hit clearly harder than the others</dt><dd>Blur: garbage truck (1 of 10 survive).</dd></div><div><dt>Half of the images fall to an attack of ε = 0.16/255</dt><dd>Changing each pixel by at most 0.06% of its range is enough to fool the model on half of the images that were correct before. This is normal for a model that was not trained against attacks.</dd></div><div><dt>No class is clearly easier to attack than the others</dt><dd>The differences at ε = 0.16/255 could be chance with this many images. A larger --per-class would tell.</dd></div><div><dt>Most common mistake: church taken for monastery</dt><dd>8 of 20 images, without any change.</dd></div></dl><!--/FINDINGS-->
+</div></section>
+
+<section><div class="in">
+  <h2>How it works</h2>
+  <div class="three">
+    <div><h3>Find the smallest attack</h3><p>For each image, a search finds the smallest change that fools the model. One run gives the accuracy at every attack strength.</p></div>
+    <div><h3>Count per class</h3><p>Results are kept image by image. Everything else, from accuracy to typical mistakes, is counted from them.</p></div>
+    <div><h3>Do not blame chance</h3><p>A class is called weak only when a statistical test, corrected for the number of comparisons, says that luck is an unlikely explanation.</p></div>
+  </div>
+  <div class="scroll"><table>
+    <caption class="soft" style="text-align:left;padding-bottom:8px">The search against AutoAttack, the reference in the field: images left standing</caption>
+    <thead><tr><th>Model</th><th>Images attacked</th><th>Strength</th><th>AutoAttack</th><th>This search</th></tr></thead>
+    <tbody>
+      <tr><td>Small robust CIFAR-10 network</td><td>300</td><td>8/255</td><td>59</td><td>59</td></tr>
+      <tr><td>ResNet-18, ImageNet</td><td>120</td><td>0.25/255</td><td>37</td><td>37</td></tr>
+      <tr><td>ResNet-18, ImageNet</td><td>120</td><td>0.5/255</td><td>5</td><td>6</td></tr>
+    </tbody></table></div>
+  <p class="soft small" style="margin-top:12px">AutoAttack here means its two strongest attacks, APGD-CE and APGD-T, with up to 1,000 gradients per image at each strength. The search uses 180 for all strengths together. The small network was trained for this comparison only.</p>
+</div></section>
+
+<footer><div class="in two">
+  <div><h2>Where this comes from</h2><p>It began in 2024 as an exam project in machine learning security: five models, 500 images, numbers copied by hand. The <a href="https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes/tree/main/archive">original</a> is kept, with a list of its errors. Cat was already the weakest class then.</p></div>
+  <div><h2>Credits</h2><p>The attack results behind the first two charts were published by Scionis et al. in <a href="https://arxiv.org/abs/2607.19855">Adversarial Frontiers</a> (2026, MIT licence). The analysis per class is this project's. The search builds on <a href="https://arxiv.org/abs/2102.12827">FMN</a> (Pintor et al., 2021).</p></div>
+</div></footer>
+
+<script type="application/json" id="data">{"eps":[0.0,0.25,0.5,0.75,1.0,1.25,1.5,1.75,2.0,2.25,2.5,2.75,3.0,3.25,3.5,3.75,4.0,4.25,4.5,4.75,5.0,5.25,5.5,5.75,6.0,6.25,6.5,6.75,7.0,7.25,7.5,7.75,8.0,8.25,8.5,8.75,9.0,9.25,9.5,9.75,10.0,10.25,10.5,10.75,11.0,11.25,11.5,11.75,12.0,12.25,12.5,12.75,13.0,13.25,13.5,13.75,14.0,14.25,14.5,14.75,15.0,15.25,15.5,15.75,16.0],"shared":[0.454,0.071,0.032,0.017,0.028,0.029,0.027,0.04,0.022,0.03,0.25],"curves":{"airplane":[0.8749,0.8698,0.8629,0.8572,0.8521,0.8452,0.8367,0.8258,0.8178,0.8081,0.8035,0.7973,0.791,0.7801,0.7733,0.7636,0.7516,0.7424,0.7316,0.7196,0.7093,0.6979,0.6848,0.6745,0.6665,0.6522,0.6374,0.6242,0.6077,0.5997,0.5848,0.5717,0.558,0.5488,0.5374,0.5248,0.5134,0.4991,0.486,0.4769,0.4672,0.4575,0.4449,0.4312,0.418,0.4083,0.3969,0.3849,0.3729,0.3609,0.3495,0.3364,0.3295,0.3175,0.3055,0.2958,0.2884,0.281,0.2707,0.2587,0.2507,0.2439,0.237,0.2307,0.2239],"automobile":[0.9478,0.9451,0.9432,0.9392,0.9346,0.9326,0.9306,0.9233,0.9194,0.9101,0.9068,0.9022,0.8976,0.8903,0.885,0.8804,0.8698,0.8625,0.8533,0.8401,0.8301,0.8215,0.8163,0.8044,0.7978,0.7878,0.7733,0.7621,0.7502,0.7389,0.7257,0.7118,0.6999,0.6894,0.6735,0.657,0.6457,0.6305,0.6186,0.6074,0.5955,0.5796,0.5644,0.5525,0.5393,0.5314,0.5182,0.5043,0.4904,0.4818,0.4699,0.456,0.4428,0.4289,0.4164,0.4012,0.388,0.3767,0.3622,0.349,0.3318,0.3199,0.308,0.2994,0.2895],"bird":[0.8235,0.8159,0.8082,0.7982,0.7853,0.7747,0.7671,0.7588,0.7453,0.7341,0.7241,0.7065,0.6912,0.6818,0.6712,0.6559,0.6388,0.6241,0.61,0.5982,0.5871,0.5753,0.5618,0.5447,0.5329,0.5229,0.5124,0.5018,0.4871,0.4712,0.4547,0.4406,0.4265,0.4147,0.4006,0.3829,0.3665,0.3506,0.34,0.3306,0.3171,0.3076,0.2982,0.2876,0.2747,0.2612,0.2518,0.2394,0.2306,0.2218,0.2124,0.2006,0.1912,0.1818,0.1724,0.1629,0.1565,0.1488,0.1412,0.1371,0.1294,0.1265,0.1194,0.1135,0.1082],"cat":[0.767,0.7459,0.7293,0.7133,0.6916,0.6728,0.6545,0.6379,0.6196,0.6054,0.586,0.5665,0.5471,0.5277,0.5071,0.4911,0.4769,0.4575,0.4369,0.422,0.4038,0.3849,0.3672,0.3529,0.3392,0.3238,0.3073,0.3004,0.2913,0.2821,0.2724,0.2576,0.2433,0.2336,0.2267,0.217,0.2062,0.1987,0.193,0.1879,0.1753,0.1662,0.1605,0.1525,0.1411,0.1365,0.1348,0.1296,0.1239,0.1182,0.1125,0.1085,0.1074,0.1045,0.1028,0.0982,0.0948,0.0908,0.0874,0.0822,0.0771,0.0754,0.0725,0.068,0.0651],"deer":[0.8719,0.8569,0.8451,0.8359,0.8255,0.8092,0.7967,0.7817,0.7654,0.7516,0.734,0.7209,0.7013,0.6797,0.6634,0.6484,0.6275,0.6105,0.5856,0.566,0.5477,0.5281,0.5065,0.4889,0.4693,0.4438,0.4222,0.398,0.3804,0.3641,0.349,0.3307,0.3163,0.3039,0.2791,0.2673,0.2556,0.2438,0.2275,0.2105,0.2013,0.1954,0.1791,0.1686,0.1569,0.1464,0.1373,0.1268,0.1203,0.1131,0.1026,0.0967,0.0935,0.0895,0.0863,0.0843,0.0791,0.0752,0.0686,0.0654,0.0614,0.0582,0.0529,0.0497,0.0471],"dog":[0.7606,0.7483,0.7367,0.7271,0.7155,0.7031,0.6881,0.6758,0.6628,0.6518,0.6375,0.6265,0.6129,0.6026,0.5951,0.5814,0.5663,0.5547,0.5376,0.5287,0.5137,0.4952,0.4856,0.474,0.4651,0.459,0.4473,0.4391,0.4254,0.4124,0.3995,0.3912,0.3824,0.3728,0.3611,0.3523,0.3406,0.3263,0.3174,0.3092,0.3003,0.288,0.2791,0.2688,0.2585,0.2469,0.2428,0.2353,0.2285,0.2175,0.2066,0.199,0.1881,0.1826,0.1758,0.1696,0.1614,0.1518,0.1436,0.1361,0.1286,0.1245,0.119,0.1163,0.1122],"frog":[0.9102,0.9076,0.9049,0.8992,0.8934,0.8881,0.8792,0.8718,0.864,0.8566,0.8493,0.8356,0.823,0.813,0.7988,0.7894,0.7778,0.7652,0.7568,0.7426,0.7279,0.7169,0.7017,0.6838,0.667,0.6549,0.6397,0.6261,0.6082,0.5861,0.5646,0.5494,0.5294,0.5089,0.4926,0.4711,0.4569,0.4396,0.4223,0.4091,0.3955,0.3834,0.3661,0.3514,0.3398,0.3267,0.3114,0.2999,0.2883,0.2768,0.261,0.2489,0.2363,0.2211,0.2064,0.1949,0.1828,0.1733,0.1607,0.1507,0.1408,0.1334,0.1276,0.1213,0.1161],"horse":[0.9354,0.9308,0.9268,0.9221,0.917,0.9141,0.9072,0.902,0.8985,0.8945,0.8881,0.8795,0.8714,0.8651,0.8616,0.8518,0.846,0.8345,0.8247,0.812,0.8016,0.793,0.7843,0.771,0.7601,0.7514,0.7434,0.7307,0.7168,0.7059,0.6972,0.688,0.6713,0.6546,0.643,0.6292,0.6136,0.6015,0.59,0.5773,0.5646,0.5461,0.5398,0.5254,0.5087,0.4977,0.4839,0.4677,0.4516,0.4394,0.4245,0.417,0.4072,0.3939,0.3835,0.3702,0.357,0.3431,0.3299,0.3068,0.2982,0.2878,0.2809,0.267,0.2543],"ship":[0.9523,0.9484,0.9434,0.9395,0.9384,0.9362,0.9301,0.9273,0.9212,0.9156,0.9118,0.9068,0.9029,0.8984,0.894,0.8873,0.8751,0.8685,0.8585,0.8485,0.838,0.8269,0.8152,0.7997,0.788,0.7758,0.7625,0.7508,0.7336,0.7192,0.707,0.6903,0.6737,0.6582,0.6426,0.6243,0.606,0.5949,0.5755,0.5499,0.5327,0.5133,0.4978,0.4789,0.4578,0.4406,0.4206,0.4057,0.3901,0.3762,0.3629,0.3446,0.3246,0.3097,0.2969,0.2869,0.2764,0.2614,0.2508,0.2381,0.2275,0.2186,0.207,0.1942,0.1831],"truck":[0.9358,0.9282,0.9196,0.9126,0.9083,0.9002,0.8953,0.8894,0.8845,0.878,0.8726,0.8683,0.8662,0.8608,0.8543,0.8473,0.8376,0.8305,0.8235,0.8181,0.8106,0.8014,0.7944,0.7858,0.7782,0.769,0.7582,0.7469,0.735,0.7242,0.7156,0.7091,0.6972,0.6854,0.6751,0.6638,0.6508,0.6368,0.6206,0.6087,0.5926,0.5742,0.5569,0.5402,0.5213,0.5035,0.4911,0.4749,0.4555,0.4382,0.4247,0.4085,0.3913,0.3778,0.361,0.3475,0.3351,0.3206,0.3065,0.2974,0.2882,0.279,0.2661,0.2553,0.2466]}}</script>
+<script>{
+const D=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id);
+const svg=$('lines'),eps=$('eps'),N='http://www.w3.org/2000/svg';let pick='cat';
+const at=(c,e)=>{const p=e/(D.eps[1]-D.eps[0]),i=Math.min(Math.floor(p),D.eps.length-2),f=p-i;return D.curves[c][i]*(1-f)+D.curves[c][i+1]*f};
+const add=(tag,a,t)=>{const n=document.createElementNS(N,tag);for(const k in a)n.setAttribute(k,a[k]);if(t)n.textContent=t;svg.append(n)};
+function draw(){
+  const w=svg.clientWidth,h=svg.clientHeight,L=34,R=8,B=24,x=e=>L+e/16*(w-L-R),y=v=>8+(1-v)*(h-B-8),e=+eps.value;svg.replaceChildren();
+  for(const v of [0,.25,.5,.75,1]){add('line',{x1:L,x2:w-R,y1:y(v),y2:y(v)});add('text',{x:0,y:y(v)+4},v*100+(v==1?'%':''))}
+  for(const t of [0,4,8,12,16])add('text',{x:x(t),y:h-2,'text-anchor':t==16?'end':'middle'},t);
+  const names=Object.keys(D.curves).sort((a,b)=>(a==pick)-(b==pick));
+  for(const c of names)add('path',{class:c==pick?'on':'',d:'M'+D.curves[c].map((v,i)=>x(D.eps[i]).toFixed(1)+' '+y(v).toFixed(1)).join('L')});
+  add('line',{class:'cur',x1:x(e),x2:x(e),y1:4,y2:h-B});
+  for(const c of names)add('circle',{class:c==pick?'on':'',cx:x(e),cy:y(at(c,e)),r:c==pick?6:3.5});
+  $('now').textContent=e;
+}
+function rank(){
+  const e=+eps.value,focus=document.activeElement?.dataset?.c;
+  $('rank').innerHTML=Object.keys(D.curves).map(c=>[c,at(c,e)]).sort((a,b)=>a[1]-b[1]).map(([c,v])=>
+    `<li><button data-c="${c}" class="${c==pick?'on':''}" aria-pressed="${c==pick}"><span>${c}</span><span><i style="width:${100*v}%"></i></span><span>${Math.round(100*v)}%</span></button></li>`).join('');
+  if(focus)$('rank').querySelector(`[data-c="${focus}"]`)?.focus();
+}
+const all=()=>{draw();rank()};
+eps.addEventListener('input',all);
+$('rank').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b){pick=b.dataset.c;all()}});
+const ro=new ResizeObserver(draw);ro.observe(svg);all();
+const top=Math.max(...D.shared);
+$('fails').innerHTML=D.shared.map((v,i)=>`<div class="${i==10?'hot':''}"><span>${i==0?'none':i==10?'all 10':i}</span><span class="b"><i style="width:${80*v/top}%"></i>${(100*v).toFixed(v<.1?1:0)}%</span></div>`).join('');
+}</script>
+</body>
+</html>
