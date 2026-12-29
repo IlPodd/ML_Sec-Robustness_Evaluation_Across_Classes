@@ -32,7 +32,7 @@ def _save(fig, path: Path) -> None:
 
 
 def _panels(n: int, width: float, height: float):
-    cols = min(n, 3)
+    cols = 2 if n == 4 else min(n, 3)
     rows = -(-n // cols)
     fig, axes = plt.subplots(rows, cols, figsize=(width * cols, height * rows),
                              sharex=True, sharey=True, squeeze=False, layout="constrained")
