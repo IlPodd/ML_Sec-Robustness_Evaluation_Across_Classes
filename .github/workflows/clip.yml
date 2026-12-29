@@ -1,0 +1,37 @@
+# Compares CLIP models on CIFAR-10, without a GPU. Takes one to two hours.
+# Runs by hand, or when this file changes.
+name: CLIP comparison
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/clip.yml]
+permissions:
+  contents: read
+jobs:
+  attack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [clip-b32, clip-b32-tecoa4, clip-b32-fare4, Wang2023Better_WRN-28-10]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -q .
+      - run: >
+          classrobust run --models ${{ matrix.model }} --attacks minimum --eps 0.25 0.5 1 2 4 8
+          --per-class 50 --chunk-size 50 --batch-size 25
+        env:
+          PYTHONUNBUFFERED: "1"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ${{ matrix.model }}
+          path: results
+      - name: Print the results
+        if: always()
+        run: for f in results/*/*/run.json results/*/*/parts/*.csv; do echo "=== $f"; cat "$f"; done
