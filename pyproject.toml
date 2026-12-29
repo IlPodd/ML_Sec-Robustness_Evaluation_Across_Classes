@@ -7,6 +7,7 @@ name = "classrobust"
 version = "0.3.0"
 description = "Find which classes an image classifier fails on, with and without attacks"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = [
     "torch>=2.0",

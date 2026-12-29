@@ -9,7 +9,7 @@ It began as a [2024 study](archive/) of five models on 500 images, where `cat` c
 Give it an image classifier from Hugging Face and a folder of images, one subfolder per class. It writes an HTML page saying which classes fail, what they are mistaken for, and how the model copes with noise, blur, low contrast, JPEG compression and adversarial attacks.
 
 ```bash
-pip install git+https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes.git@claude/gifted-hamilton-ldw7fw
+pip install git+https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes.git
 ```
 
 ```bash
@@ -153,6 +153,10 @@ Any CIFAR-10 L∞ model in RobustBench can be passed to `--models`.
 ## Credits
 
 The minimum perturbations behind the results above were computed by Scionis, Melis, Pintor, Brau, Demontis, Fumera, Roli and Biggio, *Adversarial Frontiers: Minimum-Norm Attack Ensembles for Robustness Evaluation*, [arXiv:2607.19855](https://arxiv.org/abs/2607.19855), 2026, and released under the MIT license. `classrobust frontiers` downloads them from a fixed commit and checks their hash.
+
+## License
+
+[MIT](LICENSE). The demo page uses the Hanken Grotesk typeface, under the [SIL Open Font License](docs/site/hanken-grotesk-LICENSE.txt).
 
 ## Development
 
