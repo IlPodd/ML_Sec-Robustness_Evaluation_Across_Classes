@@ -1,0 +1,68 @@
+name: Classifier robustness per class
+description: Find the classes an image classifier fails on, under noise, blur, compression and attacks
+inputs:
+  model:
+    description: Hugging Face model name, or a folder in your repository
+    required: true
+  images:
+    description: Folder with one subfolder of images per class
+    required: true
+  labels:
+    description: JSON file from folder names to model classes
+    default: ""
+  per-class:
+    description: Images per class at most
+    default: "20"
+  attacks:
+    description: none (quick), minimum, fast or standard. Attacks are slow on runners without a GPU
+    default: none
+  require:
+    description: Lowest accuracy allowed for any class, in percent, such as "unchanged=60 blur=30"
+    default: ""
+  out:
+    description: Folder for the report
+    default: check_report
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      id: python
+      with:
+        python-version: "3.12"
+        update-environment: false
+    - name: Install classrobust
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        SOURCE: ${{ github.action_path }}
+      run: |
+        "$PYTHON" -m venv "$RUNNER_TEMP/classrobust"
+        pip="$RUNNER_TEMP/classrobust/bin/pip"
+        # The CPU build of PyTorch is several times smaller than the default one.
+        "$pip" install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+        "$pip" install -q "$SOURCE"
+    - name: Check the model
+      shell: bash
+      # Inputs go through the environment, so that they are never run as code.
+      env:
+        MODEL: ${{ inputs.model }}
+        IMAGES: ${{ inputs.images }}
+        LABELS: ${{ inputs.labels }}
+        PER_CLASS: ${{ inputs.per-class }}
+        ATTACKS: ${{ inputs.attacks }}
+        REQUIRE: ${{ inputs.require }}
+        OUT: ${{ inputs.out }}
+      run: |
+        args=("$MODEL" "$IMAGES" --per-class "$PER_CLASS" --attacks "$ATTACKS" --out "$OUT")
+        if [ -n "$LABELS" ]; then args+=(--labels "$LABELS"); fi
+        if [ -n "$REQUIRE" ]; then read -ra require <<< "$REQUIRE"; args+=(--require "${require[@]}"); fi
+        code=0
+        "$RUNNER_TEMP/classrobust/bin/classrobust" check "${args[@]}" || code=$?
+        if [ -f "$OUT/summary.md" ]; then cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        exit $code
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: classrobust-report
+        path: ${{ inputs.out }}
+        if-no-files-found: ignore

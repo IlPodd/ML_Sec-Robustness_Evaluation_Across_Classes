@@ -22,6 +22,7 @@ from torchvision.transforms.functional import gaussian_blur, normalize, to_pil_i
 from . import UsageError, clip
 from .attack import attack_images, attacks_for, predict
 from .metrics import robust_at
+from .minimum import GRADIENTS
 
 SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
@@ -262,7 +263,7 @@ def evaluate(classifier: Classifier, x, y, paths, eps, preset, batch_size, devic
 
 def _announce_cost(model, x, batch_size, device, n, attacks) -> None:
     """Time one gradient, since an attack is hundreds of them, and say what to expect."""
-    steps = sum({"apgd-ce": 100, "apgd-dlr": 100, "apgd-t": 900}.get(a, 0) for a in attacks)
+    steps = sum({"apgd-ce": 100, "apgd-dlr": 100, "apgd-t": 900, "fmn": GRADIENTS}.get(a, 0) for a in attacks)
     batch = x[:batch_size].to(device)
     for _ in range(2):  # the first call is slower
         start = time.time()
@@ -271,13 +272,51 @@ def _announce_cost(model, x, batch_size, device, n, attacks) -> None:
         grad.sum().item()
         seconds = time.time() - start
     minutes = seconds / len(batch) * n * steps / 60
+    amount = f"about {max(1, round(minutes))} min"
+    if attacks == ("fmn",):
+        print(f"  attacks: {amount} on {device}", flush=True)
+        return
     slow = " FAB and Square come on top." if {"fab-t", "square"} & set(attacks) else ""
-    print(f"  attacks: up to about {max(1, round(minutes))} min per epsilon on {device}, much less if "
-          f"images break early.{slow}", flush=True)
+    print(f"  attacks: up to {amount} per epsilon on {device}, much less if images break early.{slow}",
+          flush=True)
 
 
-def run_check(args) -> None:
-    from .page import render
+def parse_requirements(texts: list[str], eps: list[float]) -> dict:
+    """``["blur=30", "attack@1=10"]`` to minimum accuracies per condition of `Result.correct`."""
+    known = {"unchanged": "unchanged", "noise": "noise", "blur": "blur", "contrast": "low contrast",
+             "jpeg": "JPEG", **{f"attack@{e:g}": e for e in eps}}
+    out = {}
+    for text in texts:
+        what, _, value = text.partition("=")
+        try:
+            percent = float(value)
+        except ValueError:
+            percent = -1
+        if what not in known or not 0 <= percent <= 100:
+            raise UsageError(f"cannot use --require {text}. Write WHAT=PERCENT, where WHAT is one of "
+                             + ", ".join(known))
+        out[known[what]] = percent / 100
+    return out
+
+
+def unmet(result: Result, required: dict) -> list[str]:
+    """One line for each class below a required accuracy."""
+    correct, label = result.correct(), result.images["label"]
+    out = []
+    for condition, least in required.items():
+        name = condition if isinstance(condition, str) else f"attack at {condition:g}/255"
+        for c, value in correct[condition].groupby(label).mean().items():
+            if value < least:
+                out.append(f"{name}: {result.names[c]} {value:.0%}, below {least:.0%}")
+    return out
+
+
+def run_check(args) -> list[str]:
+    """Write the report; return the requirements that were not met."""
+    from .page import render, summary
+
+    eps = [] if args.attacks == "none" else sorted(set(args.eps))
+    required = parse_requirements(args.require, eps)  # before any slow work
 
     files = find_images(args.images, args.per_class, args.seed)
     folders = list(files)
@@ -306,7 +345,7 @@ def run_check(args) -> None:
     print(f"{args.model}: {len(y)} images, {len(folders)} classes, on {device}", flush=True)
 
     result = evaluate(classifier, x, y, [str(p.relative_to(args.images)) for p in paths],
-                      sorted(set(args.eps)), args.attacks, args.batch_size, device, args.seed)
+                      eps, args.attacks, args.batch_size, device, args.seed)
     args.out.mkdir(parents=True, exist_ok=True)
     named = result.images.copy()
     for column in named.columns.intersection(["label", "clean_pred", "adv_pred", *CORRUPTIONS]):
@@ -317,4 +356,7 @@ def run_check(args) -> None:
     software = {p: version(p) for p in ("classrobust", "torch", "transformers", "autoattack")}
     (args.out / "report.html").write_text(
         render(result, args.model, {"seed": args.seed, "device": device, **software}), encoding="utf-8")
+    failures = unmet(result, required)
+    (args.out / "summary.md").write_text(summary(result, args.model, failures), encoding="utf-8")
     print(f"Written to {args.out / 'report.html'}")
+    return failures

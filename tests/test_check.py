@@ -99,7 +99,7 @@ def test_corruptions_are_valid_images_and_repeatable():
 
 
 @pytest.mark.parametrize("n_classes", [2, 3, 4])
-@pytest.mark.parametrize("preset", ["fast", "original"])
+@pytest.mark.parametrize("preset", ["fast", "original", "minimum"])
 def test_attacks_work_with_few_classes(n_classes, preset):
     torch.manual_seed(0)
     net = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(3 * 8 * 8, n_classes)).requires_grad_(False)
@@ -137,6 +137,29 @@ def test_findings_name_the_planted_problems():
     assert found["Most common mistake: c taken for a"].startswith("30 of 40")
 
 
+def test_findings_from_smallest_perturbations():
+    r = result()
+    r.attacks = ("fmn",)
+    broken = r.images["broken_at"] > 0
+    r.images.loc[broken, "broken_at"] = np.where(r.images["label"] == 1, 0.3, 1.7)[broken]
+    found = dict(page.findings(r))
+    assert any("ε = 1.7/255" in title for title in found)
+    r.images.loc[r.images.index[:40], "broken_at"] = np.linspace(1.5, 3, 40)
+    r.images.loc[r.images.index[40:60], "broken_at"] = np.nan  # some images never break
+    assert page.median_eps(r.images) == pytest.approx(r.images["broken_at"][broken].fillna(9).median())
+
+
+def test_requirements():
+    r = result()
+    required = check.parse_requirements(["unchanged=30", "noise=20", "attack@1=50"], r.eps)
+    assert required == {"unchanged": 0.3, "noise": 0.2, 1.0: 0.5}
+    assert check.unmet(r, required) == ["unchanged: c 25%, below 30%", "attack at 1/255: b 0%, below 50%",
+                                        "attack at 1/255: c 25%, below 50%"]
+    for bad in ("noise", "noise=x", "noise=nan", "noise=101", "fog=3", "attack@3=5"):
+        with pytest.raises(UsageError, match="cannot use --require"):
+            check.parse_requirements([bad], r.eps)
+
+
 def test_findings_do_not_blame_a_class_for_noise():
     r = result(n=3)
     r.images["clean_pred"] = r.images["label"]
@@ -148,6 +171,8 @@ def test_names_cannot_inject_html():
     text = page.render(result(names=("<img src=x onerror=a()>", '"><script>b()</script>', "c")), "<b>m</b>", {})
     for bad in ("<img src=x", "<script>b", "<b>m"):
         assert bad not in text
+    text = page.summary(result(names=("<img src=x>", "[a](b)", "c")), "m", [])
+    assert "<img" not in text and "[a](b)" not in text
 
 
 def test_command_line(model, folder, tmp_path, capsys):
@@ -167,6 +192,13 @@ def test_command_line(model, folder, tmp_path, capsys):
     cli.main([*argv, "--attacks", "none"])
     assert "Under attack" not in (tmp_path / "report.html").read_text()
     assert "broken_at" not in pd.read_csv(tmp_path / "images.csv")
+
+    summary = (tmp_path / "summary.md").read_text()
+    assert "18 images" in summary and "not met" not in summary
+    with pytest.raises(SystemExit) as stop:
+        cli.main([*argv, "--attacks", "none", "--require", "unchanged=100", "blur=0"])
+    assert "unchanged: " in stop.value.code and "blur" not in stop.value.code  # a string means exit code 1
+    assert "not met" in (tmp_path / "summary.md").read_text()
 
     capsys.readouterr()
     (tmp_path / "l.json").write_text(json.dumps({"dog": "wolf"}))
