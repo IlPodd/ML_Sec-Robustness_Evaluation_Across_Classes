@@ -61,10 +61,10 @@ class ZeroShot(nn.Module):
         return self.scale * image @ self.text + self.bias
 
 
-def load(name: str, prompt: str = PROMPT) -> ZeroShot:
+def load(name: str, prompt: str = PROMPT, names=NAMES) -> ZeroShot:
     import open_clip
 
     model, weights = ALIASES.get(name, (name, None))
     clip = open_clip.create_model(model, pretrained=weights, require_pretrained=True)
-    tokens = open_clip.get_tokenizer(model)([prompt.format(n) for n in NAMES])
+    tokens = open_clip.get_tokenizer(model)([prompt.format(n) for n in names])
     return ZeroShot(clip, tokens)

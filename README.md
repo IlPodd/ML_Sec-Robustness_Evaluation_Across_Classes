@@ -1,10 +1,32 @@
 # Robustness evaluation across classes
 
-Does an adversarially robust image classifier protect all of its classes equally? This project attacks [RobustBench](https://robustbench.github.io) CIFAR-10 models with [AutoAttack](https://github.com/fra31/auto-attack) (L∞) and reports accuracy per class, with confidence intervals.
+Average accuracy hides the classes that an image classifier fails on. This project finds them, with and without attacks, in two ways: a command to [check your own model](#check-your-own-model), and a study of whether adversarially robust classifiers protect all of their classes equally. The study attacks [RobustBench](https://robustbench.github.io) CIFAR-10 models with [AutoAttack](https://github.com/fra31/auto-attack) (L∞) and reports accuracy per class, with confidence intervals.
 
 It began as a [2024 study](archive/) of five models on 500 images, where `cat` came out far weaker than the average suggests. This version replaces that study's hand-copied numbers with a reproducible pipeline, and asks the same question of 20 published models.
 
-## Results
+## Check your own model
+
+Give it an image classifier from Hugging Face and a folder of images, one subfolder per class. It writes an HTML page saying which classes fail, what they are mistaken for, and how the model copes with noise, blur, low contrast, JPEG compression and adversarial attacks.
+
+```bash
+pip install git+https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes.git@claude/gifted-hamilton-ldw7fw
+```
+
+```bash
+classrobust check timm/resnet18.a3_in1k path/to/images
+```
+
+This is the start of [the page](docs/check/report.html) for that model on 200 images of [Imagenette](https://github.com/fastai/imagenette), ten ImageNet classes. It took 18 minutes on four CPU cores. The model takes 8 of 20 churches for monasteries, and blur hides garbage trucks from it.
+
+![Report of classrobust check](docs/check/report.png)
+
+- **Model**: any single-label image classification model on Hugging Face, or a local folder in that format. CLIP names (see [below](#clip-models)) also work, and take the classes from your folder names.
+- **Folders** must be named after the model's classes. If they are not, pass `--labels labels.json` with, for example, `{"my_folder": "model class"}`. The error message suggests similar names.
+- **Cost**: attacks need a GPU for anything but a handful of images. `--attacks none` skips them and takes seconds to minutes on a CPU. On Colab, use [`notebooks/check_colab.ipynb`](notebooks/check_colab.ipynb).
+- **Weak classes are named only when chance is an unlikely explanation**, given the number of images. The default is 20 per class; `--per-class 50` finds smaller gaps.
+- **The page contains up to three of your images** as examples of attacks. `--no-examples` leaves them out. Nothing is uploaded.
+
+## Results on CIFAR-10 models
 
 From a per-class analysis of the attack results released with [Adversarial Frontiers](https://github.com/pralab/adversarial-frontiers) (Scionis et al., 2026), covering 20 models and 1,000 test images. [Full report](docs/frontiers/report.md).
 
@@ -24,9 +46,9 @@ pip install .
 classrobust frontiers
 ```
 
-**The attack pipeline below has not been run in full on real models yet**, so none of these results come from it.
+**The CIFAR-10 attack pipeline below has not been run in full on real models yet**, so none of these results come from it.
 
-## Attack a model yourself
+## Attack CIFAR-10 models yourself
 
 A GPU is needed in practice. On Colab, open [`notebooks/colab.ipynb`](https://colab.research.google.com/github/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes/blob/main/notebooks/colab.ipynb), which saves to your Drive. Elsewhere:
 
@@ -124,4 +146,4 @@ pip install -e '.[dev]'
 pytest
 ```
 
-The tests take about two minutes on a CPU and download nothing. They run the real AutoAttack on a linear model, for which the exact breaking ε of each image is known, and compare the CLIP adapter with open_clip.
+The tests take about two minutes on a CPU and download nothing. They run the real AutoAttack on a linear model, for which the exact breaking ε of each image is known, compare the CLIP adapter with open_clip, and compare `check` with the Transformers pipeline.
