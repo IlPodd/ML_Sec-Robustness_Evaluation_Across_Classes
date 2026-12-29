@@ -2,9 +2,31 @@
 
 Does an adversarially robust image classifier protect all of its classes equally? This project attacks [RobustBench](https://robustbench.github.io) CIFAR-10 models with [AutoAttack](https://github.com/fra31/auto-attack) (L∞) and reports accuracy per class, with confidence intervals.
 
-It began as a [2024 study](archive/) of five models on 500 images, where `cat` came out far weaker than the average suggests. This version replaces that study's hand-copied numbers with a reproducible pipeline. **It has not been run on the real models yet**, so there are no new results here.
+It began as a [2024 study](archive/) of five models on 500 images, where `cat` came out far weaker than the average suggests. This version replaces that study's hand-copied numbers with a reproducible pipeline, and asks the same question of 20 published models.
 
-## Quick start
+## Results
+
+From a per-class analysis of the attack results released with [Adversarial Frontiers](https://github.com/pralab/adversarial-frontiers) (Scionis et al., 2026), covering 20 models and 1,000 test images. [Full report](docs/frontiers/report.md).
+
+- **At the usual ε of 8/255 (L∞), `cat` is the weakest class in 16 of 17 models.** On average they keep 24% of the cats and 70% of the automobiles. The other three models resist almost nothing at this ε.
+- **At other ε it is less clear-cut.** With small perturbations `dog` is about as weak as `cat`, and beyond about 10/255 so is `deer`.
+- **Models fail on the same images.** A quarter of the images are broken in all of the ten best models; if they failed independently within each class, it would be 0.3%. The weakness seems to lie largely in the images, not only in the model.
+
+![Images broken by number of models](docs/frontiers/shared_failures.png)
+
+To reproduce this without a GPU, in about ten seconds:
+
+```bash
+pip install .
+```
+
+```bash
+classrobust frontiers
+```
+
+**The attack pipeline below has not been run in full on real models yet**, so none of these results come from it.
+
+## Attack a model yourself
 
 A GPU is needed in practice. On Colab, open [`notebooks/colab.ipynb`](https://colab.research.google.com/github/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes/blob/main/notebooks/colab.ipynb), which saves to your Drive. Elsewhere:
 
@@ -65,6 +87,10 @@ Any CIFAR-10 L∞ model in RobustBench can be passed to `--models`.
 - Bai2023Improving_edm cannot be loaded without a GPU.
 - Intervals cover the choice of test images, not the randomness of the attacks or of training.
 - RobustBench loads its checkpoints with `torch.load`. Since PyTorch 2.6 this rejects files containing anything but plain weights. If a model fails with a `weights_only` error and you trust the file, set `TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`; this lets the file run code on your machine.
+
+## Credits
+
+The minimum perturbations behind the results above were computed by Scionis, Melis, Pintor, Brau, Demontis, Fumera, Roli and Biggio, *Adversarial Frontiers: Minimum-Norm Attack Ensembles for Robustness Evaluation*, [arXiv:2607.19855](https://arxiv.org/abs/2607.19855), 2026, and released under the MIT license. `classrobust frontiers` downloads them from a fixed commit and checks their hash.
 
 ## Development
 

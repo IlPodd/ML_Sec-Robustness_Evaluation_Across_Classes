@@ -1,4 +1,5 @@
-"""Command line: ``classrobust run`` attacks models, ``classrobust report`` summarises them."""
+"""Command line: ``run`` attacks models, ``report`` summarises them, ``frontiers`` analyses
+published attack results without a GPU."""
 
 from __future__ import annotations
 
@@ -59,6 +60,11 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--results", type=Path, default=Path("results"))
     rep.add_argument("--attacks", choices=presets, default="standard")
     rep.add_argument("--out", type=Path, default=Path("report"))
+
+    fro = sub.add_parser("frontiers", help="per-class analysis of the published Adversarial "
+                                           "Frontiers data (20 models, no GPU)")
+    fro.add_argument("--data-dir", type=Path, default=Path("data/frontiers"))
+    fro.add_argument("--out", type=Path, default=Path("docs/frontiers"))
     return parser
 
 
@@ -123,11 +129,18 @@ def cmd_report(args) -> None:
     print(f"Written to {args.out}/")
 
 
+def cmd_frontiers(args) -> None:
+    from .frontiers import build
+
+    print(build(args.data_dir, args.out))
+    print(f"Written to {args.out}/")
+
+
 def main(argv=None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        {"run": cmd_run, "report": cmd_report}[args.command](args)
+        {"run": cmd_run, "report": cmd_report, "frontiers": cmd_frontiers}[args.command](args)
     except UsageError as err:
         parser.exit(2, f"classrobust: {err}\n")
 

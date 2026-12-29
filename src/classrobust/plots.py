@@ -108,3 +108,62 @@ def class_intervals(summary: pd.DataFrame, eps: float, path: Path) -> None:
     fig.supxlabel(f"Accuracy at ε = {eps:g}/255 (%), 95% intervals; vertical line: overall",
                   color=MUTED, fontsize=10)
     _save(fig, path)
+
+
+def frontier_curves(curves: dict, titles: dict, reference: dict, path: Path) -> None:
+    """Mean per-class accuracy against epsilon in each norm, with the three weakest named."""
+    named = {"cat": SERIES[0], "dog": SERIES[1], "deer": SERIES[2]}
+    fig, axes = plt.subplots(2, 2, figsize=(10, 7.4), sharey=True, layout="constrained")
+    for ax, (norm, (grid, values)) in zip(axes.flat, curves.items()):
+        ax.axvline(reference[norm], color=MUTED, linewidth=1)
+        for c, name in enumerate(CLASSES):
+            if name not in named:
+                ax.plot(grid, 100 * values[:, c], color=CONTEXT, linewidth=1, zorder=1)
+        for name, colour in named.items():
+            ax.plot(grid, 100 * values[:, CLASSES.index(name)], color=colour, linewidth=2,
+                    zorder=3, label=name)
+        ax.plot([], [], color=CONTEXT, linewidth=1, label="other classes")
+        ax.set(title=titles[norm], ylim=(0, 100), xlim=(0, grid[-1]),
+               xlabel="ε (×1/255)" if norm == "Linf" else "ε")
+        ax.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="none", framealpha=0.9)
+    fig.supylabel("Accuracy, average over models (%)", color=MUTED, fontsize=10)
+    fig.supxlabel("Vertical line: reference ε", color=MUTED, fontsize=10)
+    _save(fig, path)
+
+
+def frontier_models(accuracy: dict, titles: dict, path: Path) -> None:
+    """Accuracy per class at the reference epsilon: one dot per model and their mean."""
+    first = next(iter(accuracy.values()))
+    order = first.mean(0).argsort(kind="stable")
+    fig, axes = plt.subplots(2, 2, figsize=(10, 7.4), sharex=True, sharey=True, layout="constrained")
+    for ax, (norm, values) in zip(axes.flat, accuracy.items()):
+        for row, c in enumerate(order):
+            ax.plot(100 * values[:, c], [row] * len(values), "o", color=SERIES[0], alpha=0.25,
+                    markersize=6, markeredgewidth=0, label="one model" if row == 0 else None)
+        ax.plot(100 * values.mean(0)[order], range(len(order)), "|", color=INK, markersize=14,
+                markeredgewidth=2, label="average")
+        ax.set(title=titles[norm], xlim=(0, 100))
+        ax.set_yticks(range(len(order)), [CLASSES[c] for c in order])
+        ax.set_ylim(len(order) - 0.5, -0.5)
+        ax.grid(axis="y", visible=False)
+    axes.flat[0].legend(loc="upper right")
+    fig.supxlabel("Accuracy (%)", color=MUTED, fontsize=10)
+    _save(fig, path)
+
+
+def shared_failures(observed, expected, path: Path) -> None:
+    """How many of the best models break each image, against the chance expectation."""
+    fig, ax = plt.subplots(figsize=(8, 4.2), layout="constrained")
+    x = range(len(observed))
+    ax.bar([i - 0.2 for i in x], 100 * observed, width=0.36, color=SERIES[0], label="observed")
+    ax.bar([i + 0.2 for i in x], 100 * expected, width=0.36, color=CONTEXT,
+           label="if models failed on unrelated images")
+    for i in (0, len(observed) - 1):
+        ax.annotate(f"{100 * observed[i]:.0f}%", (i - 0.2, 100 * observed[i]), xytext=(0, 3),
+                    textcoords="offset points", ha="center")
+    ax.set_xticks(x)
+    ax.grid(axis="x", visible=False)
+    ax.set(title=f"In how many of the {len(observed) - 1} best models is an image broken? (L∞, 8/255)",
+           xlabel="Number of models in which the image is broken", ylabel="Share of images (%)")
+    ax.legend(loc="upper center")
+    _save(fig, path)
