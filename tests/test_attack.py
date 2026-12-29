@@ -68,6 +68,32 @@ def test_finds_the_exact_breaking_epsilon(problem, preset):
     assert rows["broken_at"].isna().any(), "the test needs some survivors"
 
 
+def test_minimum_finds_the_exact_breaking_epsilon(problem):
+    model, x, y = problem
+    seen = {}
+    rows = run(problem, "minimum", [1.0], on_broken=lambda i, adv, eps: seen.update({i[0]: (adv, eps)}))
+    exact = model.breaking_eps(x, y)[5:].double().numpy()
+    assert (rows["broken_at"][:5] == 0).all()
+    ratio = rows["broken_at"][5:].to_numpy() / exact
+    assert 0.9999 < ratio.min() and ratio.max() < 1.01
+    assert (rows["broken_by"][5:] == "fmn").all() and (rows["adv_pred"] != rows["label"]).all()
+    # The images handed back really are that close, and really are misclassified.
+    assert sorted(seen) == list(range(5, 60))
+    for i, (adv, eps) in seen.items():
+        assert model(adv).argmax(1) != y[i]
+        assert (adv - x[i]).abs().max() * 255 == pytest.approx(eps, rel=1e-3)
+
+
+def test_minimum_leaves_unbreakable_images_alone():
+    class Constant(nn.Module):
+        def forward(self, x):
+            return torch.tensor([[1.0, 0, 0]]) + 0 * x.flatten(1)[:, :1]
+
+    rows = attack.attack_images(Constant(), torch.rand(3, 3, 4, 4), torch.zeros(3, dtype=torch.long), range(3),
+                                [1.0], attack.PRESETS["minimum"], 2, "cpu")
+    assert rows["broken_at"].isna().all() and (rows["broken_by"] == "").all()
+
+
 def test_adv_pred_is_wrong_exactly_for_broken_images(problem):
     rows = run(problem, "fast", [2.0, 0.5])
     assert ((rows["adv_pred"] != rows["label"]) == rows["broken_at"].notna()).all()

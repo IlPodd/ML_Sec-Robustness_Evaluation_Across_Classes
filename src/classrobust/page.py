@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import math
 from html import escape
 from math import comb
 
@@ -11,7 +12,7 @@ import pandas as pd
 from torchvision.transforms.functional import to_pil_image
 
 from .check import CORRUPTIONS, Result
-from .metrics import wilson
+from .metrics import robust_at, wilson
 
 ALPHA = 0.05
 
@@ -37,13 +38,20 @@ def weaker_classes(ok: pd.Series, label: pd.Series, tests: int) -> list[tuple[in
     return sorted(out, key=lambda t: t[1] / t[2])
 
 
-def reference_eps(correct: pd.DataFrame, eps: list[float]) -> float:
+def reference_eps(result: Result, correct: pd.DataFrame) -> float:
     """The epsilon that leaves closest to half of the correct images, where classes differ most.
 
     It depends on overall accuracy only, so it does not favour any class.
     """
+    if result.attacks == ("fmn",):  # every epsilon is available, not only the ones in the table
+        return median_eps(result.images)
     half = correct["unchanged"].mean() / 2
-    return min(eps, key=lambda e: abs(correct[e].mean() - half))
+    return min(result.eps, key=lambda e: abs(correct[e].mean() - half))
+
+
+def median_eps(images: pd.DataFrame) -> float:
+    """The attack size that breaks half of the images that were correct before."""
+    return float(images["broken_at"][images["broken_at"] != 0].fillna(math.inf).median())
 
 
 def findings(result: Result) -> list[tuple[str, str]]:
@@ -56,8 +64,7 @@ def findings(result: Result) -> list[tuple[str, str]]:
         return [("No image was classified correctly", "The folders probably do not match the model's "
                  "classes. Check the predictions in images.csv before reading anything else.")]
 
-    conditions = ["unchanged", *CORRUPTIONS] + ([reference_eps(correct, result.eps)] if result.eps else [])
-    tests = n_classes * len(conditions)
+    tests = n_classes * (1 + len(CORRUPTIONS) + bool(result.eps))
 
     weak = weaker_classes(clean, label, tests)
     if weak:
@@ -81,7 +88,7 @@ def findings(result: Result) -> list[tuple[str, str]]:
                     f"break at most {drops[worst]:.0%} of the images that were correct before."))
 
     if result.eps:
-        out += _attack_findings(result, kept, kept_label, conditions[-1], tests, names)
+        out += _attack_findings(result, correct, tests, names)
 
     wrong = images[(images["clean_pred"] != label)]
     pairs = wrong.groupby(["label", "clean_pred"]).size().sort_values(ascending=False, kind="stable")
@@ -92,10 +99,17 @@ def findings(result: Result) -> list[tuple[str, str]]:
     return out
 
 
-def _attack_findings(result, kept, kept_label, ref, tests, names):
+def _attack_findings(result, correct, tests, names):
+    clean, ref = correct["unchanged"], reference_eps(result, correct)
+    kept, kept_label = correct[clean], result.images["label"][clean]
     broken = next((e for e in result.eps if kept[e].mean() < 0.5), None)
     top = result.eps[-1]
-    if broken is not None:
+    if result.attacks == ("fmn",) and ref <= top:
+        yield (f"Half of the images fall to an attack of ε = {ref:.2g}/255",
+               f"Changing each pixel by at most {ref / 255:.2%} of its range is enough to fool the model on half "
+               "of the images that were correct before."
+               + (" This is normal for a model that was not trained against attacks." if ref <= 1 else ""))
+    elif broken is not None:
         yield (f"Attacks break most images at ε = {broken:g}/255",
                f"Changing each pixel by at most {broken / 255:.1%} of its range is enough to fool the model on "
                f"{1 - kept[broken].mean():.0%} of the images that were correct before."
@@ -106,14 +120,16 @@ def _attack_findings(result, kept, kept_label, ref, tests, names):
             text += (" Before trusting this, repeat with --attacks standard: it adds an attack that does not "
                      "use gradients, which some models hide without being robust.")
         yield "The model resists attacks", text
-    hit = weaker_classes(kept[ref], kept_label, tests)
+    if math.isinf(ref):
+        return
+    hit = weaker_classes(robust_at(result.images[clean], ref), kept_label, tests)
     if hit:
         yield (f"Easiest to attack: {_list([names[c] for c, *_ in hit[:3]])}",
-               f"At ε = {ref:g}/255, among images that were correct before, "
+               f"At ε = {ref:.2g}/255, among images that were correct before, "
                f"{_counts(hit, names, 'survive')}.")
     else:
         yield ("No class is clearly easier to attack than the others",
-               f"The differences at ε = {ref:g}/255 could be chance with this many images. "
+               f"The differences at ε = {ref:.2g}/255 could be chance with this many images. "
                "A larger --per-class would tell.")
 
 
@@ -215,7 +231,7 @@ def _confusions(result: Result, names: list[str]) -> str:
     groups = [("Without changes", images[images["clean_pred"] != images["label"]], "clean_pred")]
     if result.eps:
         broken = images[images["broken_at"] > 0]
-        groups.append(("At the first attack that works", broken, "adv_pred"))
+        groups.append(("Under the smallest attack that works", broken, "adv_pred"))
     for title, wrong, column in groups:
         pairs = wrong.groupby(["label", column]).size().sort_values(ascending=False, kind="stable")
         pairs = pairs[pairs > 1]  # single mistakes are mostly chance
@@ -242,12 +258,26 @@ def _examples(result: Result, names: list[str]) -> str:
         row = result.images.iloc[e.position]
         noise = (0.5 + (e.after - e.before) * 255 / (2 * e.eps)).clamp(0, 1)
         panels = [(e.before, f"Original: <strong>{escape(names[row['label']])}</strong>"),
-                  (e.after, f"Attacked, ε = {e.eps:g}/255: <strong>{escape(names[int(row['adv_pred'])])}</strong>"),
+                  (e.after, f"Attacked, ε = {e.eps:.2g}/255: <strong>{escape(names[int(row['adv_pred'])])}</strong>"),
                   (noise, "The difference, amplified")]
         parts.append('<div class="example">' + "".join(
             f'<figure><img alt="" src="{_picture(x)}"><figcaption>{text}</figcaption></figure>'
             for x, text in panels) + "</div>")
     return "".join(parts)
+
+
+def summary(result: Result, model: str, failures: list[str]) -> str:
+    """The findings in Markdown, for a terminal or a GitHub Actions summary."""
+    def plain(text):  # names come from the model and the folders
+        return escape(text).translate({ord(c): "\\" + c for c in "\\`*_[]|#"})
+
+    accuracy = result.correct()["unchanged"].mean()
+    lines = [f"## Robustness of {plain(model)}", "",
+             f"{len(result.images)} images. Without changes, {accuracy:.0%} are classified correctly.", ""]
+    lines += [f"- **{plain(a)}.** {plain(b)}" for a, b in findings(result)]
+    if failures:
+        lines += ["", "### Requirements not met", "", *(f"- {plain(f)}" for f in failures)]
+    return "\n".join(lines) + "\n"
 
 
 def render(result: Result, model: str, settings: dict) -> str:

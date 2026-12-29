@@ -8,6 +8,8 @@ import pandas as pd
 import torch
 from autoattack import AutoAttack
 
+from .minimum import fmn_linf
+
 # Attack order matters only for speed: each attack sees the images the previous ones left standing.
 PRESETS = {
     # The RobustBench protocol. FAB-T and Square dominate the running time.
@@ -16,6 +18,8 @@ PRESETS = {
     "fast": ("apgd-ce", "apgd-t"),
     # What the 2024 notebook ran for eps < 8/255. Weaker: it has no targeted attack.
     "original": ("apgd-ce", "apgd-dlr"),
+    # One attack per image instead of one per epsilon: finds the smallest epsilon directly.
+    "minimum": ("fmn",),
 }
 
 
@@ -67,10 +71,13 @@ def attack_images(
     saves most of the work of a sweep, and makes accuracy non-increasing in epsilon.
 
     Returns one row per image. ``broken_at`` is 0 for images misclassified without any
-    attack and NaN for images that survive the largest epsilon. ``adv_pred`` is the class
+    attack and NaN for images that survive the largest epsilon. The ``minimum`` preset does not
+    use ``eps_values``: ``broken_at`` is then the size of the smallest adversarial perturbation
+    found, whatever it is. ``adv_pred`` is the class
     predicted on the first adversarial example found. ``on_broken(positions, x_adv, eps)`` is
     called after each attack that breaks something.
     """
+    x = x.contiguous()  # AutoAttack fails on images stored in another order
     clean = predict(model, x, batch_size, device)
     with torch.no_grad():
         n_classes = model(x[:1].to(device)).shape[1]
@@ -80,6 +87,25 @@ def attack_images(
     broken_by = ["" if ok else "clean" for ok in correct.tolist()]
     adv_pred = clean.clone()
     alive = correct.nonzero().flatten()
+
+    if attacks == PRESETS["minimum"]:
+        start = time.time()
+        for part in alive.split(batch_size):
+            size, x_adv = fmn_linf(model, x[part].to(device), y[part].to(device))
+            x_adv, size = x_adv.cpu(), size.cpu().double() * 255
+            pred = predict(model, x_adv, batch_size, device)
+            found = size.isfinite() & (pred != y[part])
+            hit = part[found]
+            for i, eps, adv in zip(hit.tolist(), size[found].tolist(), x_adv[found]):
+                _check_adversarial(adv, x[i], eps / 255)
+                broken_by[i] = "fmn"
+                if on_broken is not None:
+                    on_broken([i], adv[None], eps)
+            broken_at[hit], adv_pred[hit] = size[found], pred[found]
+            if progress:
+                print(f"    smallest perturbation: {int((alive <= part[-1]).sum())} of "
+                      f"{len(alive)} images ({time.time() - start:.0f} s)", flush=True)
+        alive = alive[:0]
 
     for eps in sorted(eps_values):
         if len(alive) == 0:

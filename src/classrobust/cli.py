@@ -34,7 +34,7 @@ def _positive(kind):
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="classrobust", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    presets = ["standard", "fast", "original"]
+    presets = ["standard", "fast", "original", "minimum"]
 
     chk = sub.add_parser("check", help="test a model on a folder of images and write an HTML report")
     chk.add_argument("model", help="Hugging Face image classification model (ORG/NAME or a local folder), "
@@ -46,9 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
                      help="images per class at most, chosen at random (default: 20)")
     chk.add_argument("--eps", nargs="+", type=_positive(float), default=[0.25, 0.5, 1.0, 2.0, 4.0],
                      metavar="E", help="attack sizes in units of 1/255 (default: 0.25 0.5 1 2 4)")
-    chk.add_argument("--attacks", choices=["none", *presets], default="fast",
+    chk.add_argument("--attacks", choices=["none", *presets], default="minimum",
                      help="`none` tests only noise, blur, contrast and compression, and is quick on a "
-                          "CPU (default: fast)")
+                          "CPU (default: minimum)")
+    chk.add_argument("--require", nargs="+", default=[], metavar="WHAT=PERCENT",
+                     help="fail (exit code 1) if any class is below this accuracy: unchanged=60, noise=, "
+                          "blur=, contrast=, jpeg= or attack@1= for an attack at 1/255")
     chk.add_argument("--no-examples", action="store_true", help="leave your images out of the report")
     chk.add_argument("--batch-size", type=_positive(int), default=32)
     chk.add_argument("--seed", type=int, default=0)
@@ -96,7 +99,9 @@ def build_parser() -> argparse.ArgumentParser:
 def cmd_check(args) -> None:
     from .check import run_check
 
-    run_check(args)
+    failures = run_check(args)
+    if failures:
+        raise SystemExit("classrobust: requirements not met\n  " + "\n  ".join(failures))
 
 
 def cmd_run(args) -> None:
@@ -107,6 +112,7 @@ def cmd_run(args) -> None:
 
     from . import clip
     from .attack import PRESETS, attack_images
+    from .metrics import robust_at
     from .sampling import select_indices
     from .store import Run
 
@@ -156,7 +162,7 @@ def cmd_run(args) -> None:
                                  PRESETS[args.attacks], args.batch_size, device, args.seed,
                                  progress=True)
             run.write_chunk(c, rows)
-            print(f"  chunk {c + 1}/{n_chunks}: {rows['broken_at'].isna().mean():.1%} robust at "
+            print(f"  chunk {c + 1}/{n_chunks}: {robust_at(rows, eps[-1]).mean():.1%} robust at "
                   f"{eps[-1]:g}/255 ({time.time() - start:.0f} s)", flush=True)
         del model
         if device.startswith("cuda"):
