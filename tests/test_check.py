@@ -84,6 +84,20 @@ def test_same_logits_as_transformers(tmp_path, folder, processor):
     torch.testing.assert_close(got, expected, atol=1e-3, rtol=1e-3)
 
 
+def test_timm_models_get_imagenet_names(tmp_path, folder):
+    import timm
+    from transformers import TimmWrapperConfig, TimmWrapperForImageClassification
+
+    # As published on Hugging Face: without class names in the file.
+    cfg = timm.get_pretrained_cfg("resnet18.a3_in1k").to_dict()
+    config = TimmWrapperConfig.from_dict({"architecture": "resnet18", "num_classes": 1000, "pretrained_cfg": cfg})
+    TimmWrapperForImageClassification(config).save_pretrained(tmp_path)
+    loaded = check.load_huggingface(str(tmp_path), check.open_image(folder / "dog" / "0.png"))
+    assert loaded.names[0].startswith("tench") and loaded.codes[497] == "n03028079"
+    folders = ["n03028079", "monastery"]
+    assert check.match_labels(folders, loaded.names, codes=loaded.codes) == {"n03028079": 497, "monastery": 663}
+
+
 def test_unsupported_preprocessing_is_refused(tmp_path, folder):
     name = save_model(tmp_path, do_rescale=False)
     with pytest.raises(UsageError, match="not supported"):
