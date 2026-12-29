@@ -14,6 +14,18 @@ They also fail on the same pictures. A quarter of the images are broken in all o
 
 The attacks were computed by the authors of [Adversarial Frontiers](https://github.com/pralab/adversarial-frontiers) (Scionis et al., 2026) on 1,000 images. The analysis per class is this project's: [full report](docs/frontiers/report.md).
 
+## Making CLIP robust moves the weak spot
+
+CLIP is the image encoder behind many multimodal language models. It can be fine-tuned to resist attacks, but each of the two versions tested comes out with a favourite answer, even when nobody attacks it:
+
+| Model | Accuracy | Cats recognised | Most frequent answer |
+|---|---|---|---|
+| CLIP ViT-B/32 | 93% | 81% | horse, 11% |
+| after TeCoA | 68% | 94% | cat, 28% |
+| after FARE | 73% | 37% | dog, 29% |
+
+A balanced model would give each of the ten answers 10% of the time. Under attacks up to ε = 4/255, the favourite is also the class that holds out best. [Details and limits](docs/clip/README.md).
+
 ## Check a model
 
 ```bash
@@ -32,7 +44,6 @@ It also runs [on Colab](https://colab.research.google.com/github/IlPodd/ML_Sec-R
 
 ## Still open
 
-- The part that attacks CIFAR-10 models directly is tested, but has not been run in full on the published ones.
-- A comparison with CLIP, the image encoder behind many multimodal language models, has no results yet.
+The part that attacks CIFAR-10 models directly has not been run in full. On 500 images, Wang2023Better_WRN-28-10 keeps 67% at ε = 8/255 (95% interval 63 to 71%), and RobustBench reports 67.31% on 10,000. A full run with the standard attacks is the next step.
 
 [Usage and method](docs/usage.md) covers the options, the attacks and the known limits. The code is under the [MIT license](LICENSE).

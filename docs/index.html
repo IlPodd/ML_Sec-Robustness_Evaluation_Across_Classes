@@ -81,6 +81,18 @@ footer{background:#0a2540;color:#c9deef;font-size:15px}footer h2{color:#fff;font
     <p class="soft small">Share of the 1,000 images, attack strength 8/255</p>
     <div class="fails" id="fails"></div>
   </div>
+</div><div class="in two" style="margin-top:88px">
+  <div>
+    <h2>Making CLIP robust moves the weak spot</h2>
+    <p>CLIP is the image encoder behind many multimodal language models. It can be fine-tuned to resist attacks, with methods such as TeCoA and FARE. Both versions tested come out with a favourite answer, even when nobody attacks them.</p>
+    <p class="soft">One version of each method was tested, so this does not show that a method always prefers that class. <a href="https://github.com/IlPodd/ML_Sec-Robustness_Evaluation_Across_Classes/blob/main/docs/clip/README.md">Details and limits</a></p>
+  </div>
+  <div>
+    <h3>Images recognised without an attack</h3>
+    <p class="soft small">10,000 CIFAR-10 images. A balanced model gives each answer 10% of the time.</p>
+    <div class="scroll" style="margin-top:14px"><table style="width:100%"><thead><tr><th>Model</th><th>All</th><th>Cats</th><th>Dogs</th><th>Top answer</th></tr></thead>
+    <tbody><!--CLIP--><tr><td>CLIP</td><td>93%</td><td>81%</td><td>93%</td><td>horse, 11%</td></tr><tr><td>CLIP after TeCoA</td><td>68%</td><td>94%</td><td>64%</td><td>cat, 28%</td></tr><tr><td>CLIP after FARE</td><td>73%</td><td>37%</td><td>99%</td><td>dog, 29%</td></tr><!--/CLIP--></tbody></table></div>
+  </div>
 </div></section>
 
 <section class="tint" id="check"><div class="in two">

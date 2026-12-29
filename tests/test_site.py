@@ -29,7 +29,7 @@ def test_local_links_exist(page):
             assert (path.parent / link).exists(), link
 
 
-@pytest.mark.parametrize("page", ["README.md", "docs/usage.md", "docs/frontiers/report.md"])
+@pytest.mark.parametrize("page", ["README.md", "docs/usage.md", "docs/frontiers/report.md", "docs/clip/README.md", "docs/clip/report.md"])
 def test_markdown_links_exist(page):
     path = DOCS.parent / page
     for link in re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):

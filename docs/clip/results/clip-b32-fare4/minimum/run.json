@@ -1,0 +1,36 @@
+{
+  "config": {
+    "model": "clip-b32-fare4",
+    "dataset": "cifar10",
+    "norm": "Linf",
+    "eps": [
+      0.25,
+      0.5,
+      1.0,
+      2.0,
+      4.0,
+      8.0
+    ],
+    "attacks": "minimum",
+    "per_class": 50,
+    "first_n": null,
+    "n_images": 500,
+    "chunk_size": 50,
+    "seed": 0,
+    "prompt": "This is a photo of a {}"
+  },
+  "sessions": [
+    {
+      "started": "2026-12-29T13:34:20+00:00",
+      "device": "cpu",
+      "batch_size": 25,
+      "parameters": 87849216,
+      "python": "3.12.16",
+      "classrobust": "0.3.0",
+      "torch": "2.16.0+cpu",
+      "robustbench": "1.1",
+      "autoattack": "0.1",
+      "open_clip_torch": "4.3.0"
+    }
+  ]
+}

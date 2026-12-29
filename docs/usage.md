@@ -71,13 +71,13 @@ classrobust report
 | `minimum` | FMN with restarts | Finds the smallest ε for each image, so one run covers every ε. The default of `check` |
 | `original` | APGD-CE, APGD-DLR | Comparison with the 2024 study; weaker, no targeted attack |
 
-`minimum` is [FMN](https://arxiv.org/abs/2102.12827) (Pintor et al., 2021), repeated towards the five likeliest wrong classes, with 180 gradients per image in total. Compared with `fast`, which uses up to 1,000 per ε, it left as many images standing: 59 of 300 for both at 8/255 on a small adversarially trained CIFAR-10 network, and on an ImageNet ResNet-18 37 of 120 for both at 0.25/255, and 6 against 5 at 0.5/255. On large robust models it is untested, so use `standard` for numbers to compare with RobustBench.
+`minimum` is [FMN](https://arxiv.org/abs/2102.12827) (Pintor et al., 2021), repeated towards the five likeliest wrong classes, with 180 gradients per image in total. Compared with `fast`, which uses up to 1,000 per ε, it left as many images standing: 59 of 300 for both at 8/255 on a small adversarially trained CIFAR-10 network, and on an ImageNet ResNet-18 37 of 120 for both at 0.25/255, and 6 against 5 at 0.5/255. On a large robust model, Wang2023Better_WRN-28-10, it left 67.2% of 500 images at 8/255, close to the 67.31% that RobustBench reports on 10,000, but the two attacks were not compared on the same images. Use `standard` for numbers to compare with RobustBench.
 
 **Images**: the whole test set by default (1,000 per class). `--per-class N` takes the first N of each class. `--first-n 500` gives the sample of the 2024 study. As a guide, the 95% interval for a class at 50% accuracy is about ±13 points with 50 images, ±7 with 200 and ±3 with 1,000.
 
 **Perturbation sizes**: `--eps 1 2 3 4 5 6 7 8`, in units of 1/255. The default is 8.
 
-**Cost**: in 2024, on an A100 with batches of 16, 500 images at ε = 8/255 took 20 minutes of FAB alone on a WideResNet-28-10, and 2 to 3.5 hours on the larger models. Time a small run (`--per-class 10`) before a full one, and raise `--batch-size` as far as memory allows.
+**Cost**: in 2024, on an A100 with batches of 16, 500 images at ε = 8/255 took 20 minutes of FAB alone on a WideResNet-28-10, and 2 to 3.5 hours on the larger models. Without a GPU, `minimum` took 1.5 to 2 hours for 500 images on GitHub's four-core machines. Time a small run (`--per-class 10`) before a full one, and raise `--batch-size` as far as memory allows.
 
 ### Checking against RobustBench
 
@@ -95,7 +95,7 @@ Any CIFAR-10 L∞ model in RobustBench can be passed to `--models`.
 
 ## CLIP models
 
-CLIP matches images with sentences, so one sentence per class turns it into a classifier. Many multimodal language models see through its image encoder. The question is whether it has the same weak classes; the comparison has no results yet. [`notebooks/clip_colab.ipynb`](../notebooks/clip_colab.ipynb) runs it on Colab.
+CLIP matches images with sentences, so one sentence per class turns it into a classifier. Many multimodal language models see through its image encoder. [What came out](clip/README.md) of comparing three versions of it. [`notebooks/clip_colab.ipynb`](../notebooks/clip_colab.ipynb) runs the same comparison on Colab, with other models or more images.
 
 | Name | Model |
 |---|---|
@@ -113,7 +113,7 @@ classrobust report --attacks minimum --eps 2
 ```
 
 - The attack changes the original 32×32 image and the model enlarges it, so ε means the same as for the CIFAR-10 models above. Results where the enlarged image is attacked are not comparable.
-- Per-class results of CLIP also depend on the sentence. The default, "This is a photo of a {}", is the one used in the Robust CLIP code. Use `--prompt` to check that a conclusion does not hang on it.
+- Per-class results of CLIP also depend on the sentence. The default, "This is a photo of a {}", is the one used in the Robust CLIP code. Use `--prompt` to try another.
 
 ## Reproduce the analysis of 20 models
 
