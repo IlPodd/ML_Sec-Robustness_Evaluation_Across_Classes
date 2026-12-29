@@ -38,7 +38,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="attack models and store one row per image (resumable)")
     run.add_argument("--models", nargs="+", default=DEFAULT_MODELS, metavar="NAME",
-                     help="RobustBench CIFAR-10 Linf model names (default: the five of the 2024 study)")
+                     help="RobustBench CIFAR-10 Linf names, CLIP short names (clip-b32, clip-b32-tecoa4, "
+                          "clip-b32-fare4, clip-l14, clip-l14-fare2) or hf-hub:ORG/NAME for another "
+                          "open_clip model (default: the five models of the 2024 study)")
+    run.add_argument("--prompt", metavar="TEXT",
+                     help="CLIP only: sentence per class, with {} for the class name")
     run.add_argument("--eps", nargs="+", type=_positive(float), default=[8.0], metavar="E",
                      help="perturbation sizes in units of 1/255 (default: 8)")
     run.add_argument("--attacks", choices=presets, default="standard")
@@ -59,6 +63,8 @@ def build_parser() -> argparse.ArgumentParser:
     rep = sub.add_parser("report", help="write tables and figures from stored runs")
     rep.add_argument("--results", type=Path, default=Path("results"))
     rep.add_argument("--attacks", choices=presets, default="standard")
+    rep.add_argument("--eps", type=_positive(float), metavar="E",
+                     help="epsilon of the tables (default: the largest of the runs)")
     rep.add_argument("--out", type=Path, default=Path("report"))
 
     fro = sub.add_parser("frontiers", help="per-class analysis of the published Adversarial "
@@ -74,10 +80,14 @@ def cmd_run(args) -> None:
     from robustbench.data import load_cifar10
     from robustbench.utils import load_model
 
+    from . import clip
     from .attack import PRESETS, attack_images
     from .sampling import select_indices
     from .store import Run
 
+    prompt = args.prompt or clip.PROMPT
+    if prompt.count("{}") != 1:
+        raise UsageError("--prompt must contain {} once, where the class name goes")
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     x, y = load_cifar10(data_dir=args.data_dir)
     indices = select_indices(y, args.per_class, args.first_n)
@@ -87,16 +97,21 @@ def cmd_run(args) -> None:
 
     for name in args.models:
         # Everything that changes the results is in `config`; resuming with other values fails.
-        run = Run.open_or_create(args.out / name / args.attacks, {
+        folder = name.replace(":", "_").replace("/", "_")
+        run = Run.open_or_create(args.out / folder / args.attacks, {
             "model": name, "dataset": "cifar10", "norm": "Linf", "eps": eps,
             "attacks": args.attacks, "per_class": args.per_class, "first_n": args.first_n,
             "n_images": len(indices), "chunk_size": args.chunk_size, "seed": args.seed,
+            **({"prompt": prompt} if clip.is_clip(name) else {}),
         })
         todo = [c for c in range(n_chunks) if not run.has_chunk(c)]
         if not todo:
             print(f"{name}: already complete")
             continue
-        model = load_model(name, model_dir=args.model_dir, dataset="cifar10", threat_model="Linf")
+        if clip.is_clip(name):
+            model = clip.load(name, prompt)
+        else:
+            model = load_model(name, model_dir=args.model_dir, dataset="cifar10", threat_model="Linf")
         # The attacks need gradients of the input only.
         model = model.to(device).eval().requires_grad_(False)
         run.add_session({
@@ -105,7 +120,8 @@ def cmd_run(args) -> None:
             "batch_size": args.batch_size,
             "parameters": sum(p.numel() for p in model.parameters()),
             "python": platform.python_version(),
-            **{p: version(p) for p in ("classrobust", "torch", "robustbench", "autoattack")},
+            **{p: version(p) for p in ("classrobust", "torch", "robustbench", "autoattack",
+                                       "open_clip_torch")},
         })
         print(f"{name}: {len(todo)} of {n_chunks} chunks to do on {device}", flush=True)
         for c in todo:
@@ -125,7 +141,7 @@ def cmd_run(args) -> None:
 def cmd_report(args) -> None:
     from .report import build
 
-    print(build(args.results, args.out, args.attacks))
+    print(build(args.results, args.out, args.attacks, args.eps))
     print(f"Written to {args.out}/")
 
 

@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from . import CLASSES, UsageError
+from .metrics import weakest_overall
 
 # Colour-blind-checked order; a model keeps its colour across figures.
 SERIES = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647")
@@ -63,13 +64,15 @@ def overall_curves(summary: pd.DataFrame, path: Path) -> None:
 
 
 def class_curves(summary: pd.DataFrame, path: Path) -> None:
-    """Per-class accuracy against epsilon, one panel per model, weakest class highlighted."""
+    """Per-class accuracy against epsilon, one panel per model.
+
+    The highlighted class is the weakest over the whole curve.
+    """
     models = list(summary["model"].unique())
     fig, axes = _panels(len(models), 4.2, 3.4)
     for ax, model in zip(axes, models):
         d = summary[summary["model"] == model]
-        last = d[(d["eps"] == d["eps"].max()) & (d["class"] != "overall")]
-        weakest = last.loc[last["accuracy"].idxmin(), "class"]
+        weakest = weakest_overall(d)
         for name, g in d.groupby("class", sort=False):
             style = {"color": CONTEXT, "linewidth": 1, "zorder": 1}
             if name == "overall":
@@ -78,7 +81,10 @@ def class_curves(summary: pd.DataFrame, path: Path) -> None:
                 style = {"color": SERIES[0], "linewidth": 2, "zorder": 3, "label": f"{name} (weakest)"}
             ax.plot(g["eps"], 100 * g["accuracy"], **style)
         ax.set(title=model, ylim=(0, 102))
-        ax.legend(loc="lower left")
+        # Curves start high, so a model that collapses leaves the upper right free.
+        end = d[(d["class"] == "overall") & (d["eps"] == d["eps"].max())]["accuracy"].item()
+        ax.legend(loc="lower left" if end > 0.4 else "upper right", frameon=True,
+                  facecolor="white", edgecolor="none", framealpha=0.9)
     fig.supxlabel("Perturbation size ε (×1/255)", color=MUTED, fontsize=10)
     fig.supylabel("Accuracy (%)", color=MUTED, fontsize=10)
     _save(fig, path)
