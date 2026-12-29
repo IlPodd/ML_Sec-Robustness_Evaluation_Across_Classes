@@ -1,6 +1,6 @@
 # Original 2024 study
 
-The notebook, spreadsheet and slides as first published, unchanged. They are kept for reference; use the `classrobust` package for new results.
+The notebook, spreadsheet and slides as first published, except for a personal detail removed from the slides. They are kept for reference; use the `classrobust` package for new results.
 
 The main finding stands: `cat` is by far the weakest class, and `automobile` and `truck` are among the strongest. Do not reuse individual numbers, because results were copied by hand:
 
