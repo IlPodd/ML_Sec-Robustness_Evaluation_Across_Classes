@@ -64,7 +64,7 @@ class Classifier:
     model: nn.Module
     names: list[str]  # class name of each output
     pixels: object  # PIL image -> tensor in [0, 1] at the model's input size
-    codes: list[str] | None = None  # a second name for each output, such as "n01440764"
+    codes: list[str] | None = None  # another name for each output, such as "n01440764"
 
 
 class _HuggingFace(nn.Module):
@@ -112,11 +112,26 @@ def load_huggingface(name: str, sample: Image.Image) -> Classifier:
     names = [str(model.config.id2label[i]) for i in range(len(model.config.id2label))]
     if len(names) < 2 or getattr(model.config, "problem_type", None) == "multi_label_classification":
         raise UsageError(f"{name} does not choose one class among several")
-    # timm models label ImageNet classes with codes and keep the readable names apart.
-    codes, readable = names, getattr(model.config, "label_descriptions", None) or {}
-    names = [readable.get(code, code) for code in codes]
+    names, codes = _readable(names, model.config)
     # Resizing can overshoot by a rounding error.
     return Classifier(_HuggingFace(model, mean, std), names, lambda im: pixels(im).clamp(0, 1), codes)
+
+
+def _readable(names: list[str], config) -> tuple[list[str], list[str]]:
+    """Readable names, and a second name for each: for ImageNet, the code of its image folder."""
+    from timm.data import ImageNetInfo, infer_imagenet_subset
+
+    subset = infer_imagenet_subset({"num_classes": len(names)})
+    if subset:
+        info = ImageNetInfo(subset)
+        described = [info.index_to_description(i) for i in range(len(names))]
+        codes = [info.index_to_label_name(i) for i in range(len(names))]
+        same = np.mean([n in (c, d) or n.split(",")[0] == d.split(",")[0]
+                        for n, c, d in zip(names, codes, described)])
+        tag = str((getattr(config, "pretrained_cfg", None) or {}).get("tag") or "")
+        if same > 0.9 or (names[0] == "LABEL_0" and re.search(r"in\d+k", tag)):
+            return described, codes
+    return names, names
 
 
 def load_clip(name: str, folders: list[str]) -> Classifier:

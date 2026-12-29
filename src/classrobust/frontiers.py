@@ -182,6 +182,8 @@ def build(folder: Path, out: Path) -> str:
     broken = ~linf.standing(8)[best]
     observed, expected = shared_failures(broken, labels)
     plots.shared_failures(observed, expected, out / "shared_failures.png")
+    pd.DataFrame({"models": range(len(observed)), "observed": observed, "expected": expected}).to_csv(
+        out / "shared_failures.csv", index=False, float_format="%.4f")
     never_right = (~linf.standing(0)[best]).all(0).mean()
 
     text = _markdown(labels, norms, excluded, linf, best, observed, expected, never_right)
