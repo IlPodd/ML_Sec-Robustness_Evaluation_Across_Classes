@@ -43,3 +43,16 @@ def test_square_gain_ignores_larger_epsilons():
     data = images([(0, 4.0, "square"), (0, 8.0, "square"), (0, 4.0, "apgd-t"), (0, NAN, "")])
     assert metrics.square_gain(data, 4) == 0.25
     assert metrics.square_gain(data, 8) == 0.5
+
+
+def test_weakest_overall_uses_the_whole_curve():
+    # Neither class keeps anything at 8, but cats are lost earlier.
+    data = images([(3, 1.0, ""), (3, 2.0, ""), (4, 4.0, ""), (4, 8.0, "")])
+    assert metrics.weakest_overall(metrics.summarize(data, [1.0, 2.0, 4.0, 8.0])) == "cat"
+
+
+def test_mistaken_for_counts_only_images_broken_so_far():
+    data = images([(3, 0.0, "clean"), (3, 4.0, ""), (3, 4.0, ""), (3, 8.0, ""), (5, NAN, "")])
+    data["adv_pred"] = [4, 5, 5, 6, 5]
+    (row,) = metrics.mistaken_for(data, 4).to_dict("records")
+    assert row == {"class": "cat", "broken": 3, "taken_for": "dog", "share": pytest.approx(2 / 3)}

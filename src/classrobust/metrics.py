@@ -47,6 +47,31 @@ def summarize(images: pd.DataFrame, eps_values: list[float]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def weakest_overall(table: pd.DataFrame) -> str:
+    """The class with the smallest area under its accuracy curve, over all the epsilons run.
+
+    Unlike the weakest class at one epsilon, this still means something for a model that
+    keeps nothing at the largest one. ``table`` is ``summarize`` for one model.
+    """
+    area = {}
+    for name, g in table[table["class"] != "overall"].groupby("class", sort=False):
+        e, a = g["eps"].to_numpy(), g["accuracy"].to_numpy()
+        area[name] = float(((a[1:] + a[:-1]) / 2 * (e[1:] - e[:-1])).sum())
+    return min(area, key=area.get)
+
+
+def mistaken_for(images: pd.DataFrame, eps: float) -> pd.DataFrame:
+    """For each class, the wrong class its images most often end up in at ``eps`` or below."""
+    wrong = images[~robust_at(images, eps)]
+    rows = []
+    for c, g in wrong.groupby("label"):
+        counts = g["adv_pred"].value_counts()
+        top = counts[counts == counts.max()].index.min()
+        rows.append({"class": CLASSES[c], "broken": len(g), "taken_for": CLASSES[top],
+                     "share": counts[top] / len(g)})
+    return pd.DataFrame(rows, columns=["class", "broken", "taken_for", "share"])
+
+
 def square_gain(images: pd.DataFrame, eps: float) -> float:
     """Accuracy lost only to Square at ``eps`` or below.
 

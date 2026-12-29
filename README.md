@@ -44,6 +44,28 @@ classrobust report
 
 `run` downloads CIFAR-10 and the model weights, and stores results in `results/`. It saves after every chunk of images; repeat the same command to resume after an interruption. `report` writes `report.md`, `summary.csv` and three figures to `report/`.
 
+## CLIP models
+
+CLIP matches images with sentences, so one sentence per class turns it into a classifier. Its image encoders are the "eyes" of many multimodal language models. The question is whether they have the same weak classes. **This comparison has not been run yet**; [`notebooks/clip_colab.ipynb`](notebooks/clip_colab.ipynb) runs it on Colab.
+
+| Name | Model |
+|---|---|
+| `clip-b32` | CLIP ViT-B/32 (LAION-2B), not trained to resist attacks |
+| `clip-b32-tecoa4`, `clip-b32-fare4` | The same model after adversarial fine-tuning at 4/255, with [TeCoA](https://arxiv.org/abs/2212.07016) or [FARE](https://arxiv.org/abs/2402.12336) |
+| `clip-l14`, `clip-l14-fare2` | CLIP ViT-L/14 (OpenAI), and after FARE at 2/255; about 15 times slower |
+| `hf-hub:ORG/NAME` | Any other open_clip model on Hugging Face |
+
+```bash
+classrobust run --models clip-b32 clip-b32-fare4 --attacks fast --eps 0.25 0.5 1 2 4 8 --per-class 100
+```
+
+```bash
+classrobust report --attacks fast --eps 2
+```
+
+- The attack changes the original 32×32 image and the model enlarges it, so ε means the same as for the CIFAR-10 models above. Results where the enlarged image is attacked are not comparable.
+- Per-class results of CLIP also depend on the sentence. The default, "This is a photo of a {}", is the one used in the Robust CLIP code. Use `--prompt` to check that a conclusion does not hang on it.
+
 ## Options that matter
 
 **Attacks** (`--attacks`):
@@ -102,4 +124,4 @@ pip install -e '.[dev]'
 pytest
 ```
 
-The tests take about a minute on a CPU and download nothing. They run the real AutoAttack on a linear model, for which the exact breaking ε of each image is known.
+The tests take about two minutes on a CPU and download nothing. They run the real AutoAttack on a linear model, for which the exact breaking ε of each image is known, and compare the CLIP adapter with open_clip.
