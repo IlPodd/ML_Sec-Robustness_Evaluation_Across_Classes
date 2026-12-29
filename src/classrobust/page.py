@@ -202,6 +202,9 @@ document.addEventListener('scroll',()=>tip.style.display='none',true);
 
 def _heatmap(result: Result, names: list[str]) -> str:
     correct, label = result.correct(), result.images["label"]
+    # Once no image survives, larger attacks can only repeat the same zeros.
+    hopeless = [e for e in result.eps if not correct[e].any()][1:]
+    correct = correct.drop(columns=hopeless)
     order = correct.groupby(label).mean().mean(axis=1).sort_values(kind="stable").index
 
     def row(name, ok, css=""):
@@ -216,14 +219,16 @@ def _heatmap(result: Result, names: list[str]) -> str:
         return (f'<tr class="{css}"><th scope="row" title="{escape(name)}">{escape(name)}</th>'
                 f'<td>{len(ok)}</td>{"".join(cells)}</tr>')
 
-    attacked = (f'<th colspan="{len(result.eps)}">Under attack, by ε (×1/255)</th>' if result.eps else "")
+    attacked = (f'<th colspan="{len(result.eps) - len(hopeless)}">Under attack, by ε (×1/255)</th>' if result.eps else "")
     heads = "".join(f'<th scope="col">{f"{c:g}" if isinstance(c, float) else escape(c)}</th>'
                     for c in correct.columns)
     rows = [row("All images", correct, "all")] + [row(names[c], correct[label == c]) for c in order]
     return (f'<div class="scroll"><table><thead><tr><th></th><th></th><th></th>'
             f'<th colspan="{len(CORRUPTIONS)}">After an everyday change</th>{attacked}</tr>'
             f'<tr><th scope="col">Class</th><th scope="col">Images</th>{heads}</tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table></div>')
+            f'<tbody>{"".join(rows)}</tbody></table></div>'
+            + ('<p class="muted">No image survives the last attack in the table, so larger attacks are left '
+               "out.</p>" if hopeless else ""))
 
 
 def _confusions(result: Result, names: list[str]) -> str:

@@ -112,9 +112,9 @@ def test_corruptions_are_valid_images_and_repeatable():
         assert torch.equal(y, check.corrupt(name, x, 0))
 
 
-@pytest.mark.parametrize("n_classes", [2, 3, 4])
-@pytest.mark.parametrize("preset", ["fast", "original", "minimum"])
-def test_attacks_work_with_few_classes(n_classes, preset):
+# APGD-DLR needs three classes and APGD-T four: just enough, and too few.
+@pytest.mark.parametrize("preset, n_classes", [("original", 3), ("original", 2), ("fast", 4), ("fast", 3), ("minimum", 2)])
+def test_attacks_work_with_few_classes(preset, n_classes):
     torch.manual_seed(0)
     net = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(3 * 8 * 8, n_classes)).requires_grad_(False)
     x = 0.4 + 0.2 * torch.rand(8, 3, 8, 8)
@@ -124,8 +124,8 @@ def test_attacks_work_with_few_classes(n_classes, preset):
     assert sorted(seen) == rows.index[rows["broken_at"].notna()].tolist() != []
 
 
-def test_fisher():
-    assert page.p_weaker(1, 4, 3, 4) == pytest.approx(17 / 70)  # Fisher's tea-tasting table
+def test_fisher_matches_the_tea_tasting_table():
+    assert page.p_weaker(1, 4, 3, 4) == pytest.approx(17 / 70)
     assert page.p_weaker(4, 4, 3, 4) == pytest.approx(1)
 
 
@@ -163,7 +163,7 @@ def test_findings_from_smallest_perturbations():
     assert page.median_eps(r.images) == pytest.approx(r.images["broken_at"][broken].fillna(9).median())
 
 
-def test_requirements():
+def test_requirements_are_parsed_and_checked():
     r = result()
     required = check.parse_requirements(["unchanged=30", "noise=20", "attack@1=50"], r.eps)
     assert required == {"unchanged": 0.3, "noise": 0.2, 1.0: 0.5}
@@ -179,6 +179,12 @@ def test_findings_do_not_blame_a_class_for_noise():
     r.images["clean_pred"] = r.images["label"]
     r.images.loc[0, "clean_pred"] = 1
     assert not any("Weak" in title for title, _ in page.findings(r))
+
+
+def test_table_stops_once_no_image_survives():
+    text = page.render(result(eps=(1.0, 2.0, 4.0, 8.0)), "m", {})
+    assert "ε = 2/255" in text and "ε = 4/255" not in text and "larger attacks" in text
+    assert "larger attacks" not in page.render(result(), "m", {})
 
 
 def test_names_cannot_inject_html():

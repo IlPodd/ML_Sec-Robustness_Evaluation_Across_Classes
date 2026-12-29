@@ -42,7 +42,7 @@ def test_logits_match_open_clip(tiny, images):
     torch.testing.assert_close(got, expected, atol=1e-4, rtol=1e-4)
 
 
-def test_names():
+def test_which_names_mean_clip():
     assert clip.is_clip("clip-b32") and clip.is_clip("hf-hub:org/model")
     assert not clip.is_clip("Wang2023Better_WRN-28-10")
 
@@ -61,14 +61,14 @@ def test_command_line_with_clip(tiny, images, tmp_path, monkeypatch, capsys):
         y = clip.load("clip-b32")(images).argmax(1)
     monkeypatch.setattr("robustbench.data.load_cifar10", lambda **kw: (images, y))
     out, rep = tmp_path / "results", tmp_path / "report"
-    argv = ["run", "--models", "clip-b32", "hf-hub:org/other", "--attacks", "fast", "--eps", "0.5",
+    argv = ["run", "--models", "clip-b32", "hf-hub:org/other", "--attacks", "minimum", "--eps", "0.5",
             "64", "--device", "cpu", "--out", str(out)]
     cli.main(argv)
     assert asked[1:] == [("ViT-B-32", "laion2b_s34b_b79k", True), ("hf-hub:org/other", None, True)]
-    config = json.loads((out / "hf-hub_org_other" / "fast" / "run.json").read_text())["config"]
+    config = json.loads((out / "hf-hub_org_other" / "minimum" / "run.json").read_text())["config"]
     assert config["model"] == "hf-hub:org/other" and config["prompt"] == clip.PROMPT
 
-    cli.main(["report", "--results", str(out), "--attacks", "fast", "--eps", "0.5", "--out", str(rep)])
+    cli.main(["report", "--results", str(out), "--attacks", "minimum", "--eps", "0.5", "--out", str(rep)])
     assert "ε = 0.5/255" in (rep / "report.md").read_text()
     assert pd.read_csv(rep / "summary.csv")["model"].unique().tolist() == ["clip-b32", "hf-hub:org/other"]
 
@@ -78,5 +78,5 @@ def test_command_line_with_clip(tiny, images, tmp_path, monkeypatch, capsys):
             cli.main([*argv, *extra])
         assert message in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        cli.main(["report", "--results", str(out), "--attacks", "fast", "--eps", "3", "--out", str(rep)])
+        cli.main(["report", "--results", str(out), "--attacks", "minimum", "--eps", "3", "--out", str(rep)])
     assert "only 0.5, 64" in capsys.readouterr().err

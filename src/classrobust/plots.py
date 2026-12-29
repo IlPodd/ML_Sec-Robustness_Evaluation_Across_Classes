@@ -137,6 +137,28 @@ def frontier_curves(curves: dict, titles: dict, reference: dict, path: Path) -> 
     _save(fig, path)
 
 
+def strongest_and_weakest(grid, values, reference: float, path: Path) -> None:
+    """The gap between two classes, for readers who will look at one figure only."""
+    at = abs(grid - reference).argmin()
+    fig, ax = plt.subplots(figsize=(8, 3.8), layout="constrained")
+    ax.axvline(reference, color=MUTED, linewidth=1, zorder=2)
+    ax.annotate("usual ε in benchmarks", (reference, 100), xytext=(6, -10), textcoords="offset points",
+                color=MUTED, fontsize=9)
+    ax.plot(grid, 100 * values, color=CONTEXT, linewidth=1, zorder=1)
+    for c, colour, side, dy in ((values[at].argmax(), SERIES[0], "left", 9),
+                                (values[at].argmin(), SERIES[1], "right", -17)):
+        ax.plot(grid, 100 * values[:, c], color=colour, linewidth=2.5, zorder=3)
+        ax.plot(reference, 100 * values[at, c], "o", color=colour, markersize=8, zorder=4,
+                markeredgecolor="white", markeredgewidth=1.5)
+        ax.annotate(f"{CLASSES[c]} {values[at, c]:.0%}", (reference, 100 * values[at, c]),
+                    xytext=(8 if side == "left" else -8, dy), textcoords="offset points", ha=side,
+                    fontweight="bold", zorder=5,
+                    bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5, "alpha": 0.85})
+    ax.set(xlim=(0, grid[-1]), ylim=(0, 100), xlabel="Attack strength ε (×1/255)",
+           ylabel="Images still classified correctly (%)")
+    _save(fig, path)
+
+
 def frontier_models(accuracy: dict, titles: dict, path: Path) -> None:
     """Accuracy per class at the reference epsilon: one dot per model and their mean."""
     first = next(iter(accuracy.values()))

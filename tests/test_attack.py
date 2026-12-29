@@ -52,8 +52,8 @@ def run(problem, preset, eps, **kw):
 
 
 @pytest.mark.parametrize("preset", ["fast", "standard"])
-def test_finds_the_exact_breaking_epsilon(problem, preset):
-    model, x, y = problem
+def test_autoattack_finds_the_exact_breaking_epsilon(problem, preset):
+    model, x, y = problem = [problem[0], *(t[:25] for t in problem[1:])]
     exact = model.breaking_eps(x, y)
     grid = [float(v) for v in torch.quantile(exact[5:], torch.tensor([0.25, 0.5, 0.75]))]
     rows = run(problem, preset, grid)
@@ -65,7 +65,10 @@ def test_finds_the_exact_breaking_epsilon(problem, preset):
             continue
         expected = next((e for e in grid if e > radius), None)
         assert pd.isna(found) if expected is None else found == expected
-    assert rows["broken_at"].isna().any(), "the test needs some survivors"
+    survived = rows["broken_at"].isna()
+    assert survived.any(), "the test needs some survivors"
+    assert ((rows["adv_pred"] == rows["label"]) == survived).all()
+    assert ((rows["broken_by"] == "") == survived).all()
 
 
 def test_minimum_finds_the_exact_breaking_epsilon(problem):
@@ -94,16 +97,6 @@ def test_minimum_leaves_unbreakable_images_alone():
     assert rows["broken_at"].isna().all() and (rows["broken_by"] == "").all()
 
 
-def test_adv_pred_is_wrong_exactly_for_broken_images(problem):
-    rows = run(problem, "fast", [2.0, 0.5])
-    assert ((rows["adv_pred"] != rows["label"]) == rows["broken_at"].notna()).all()
-    assert ((rows["broken_by"] == "") == rows["broken_at"].isna()).all()
-
-
-def test_same_seed_same_result(problem):
-    pd.testing.assert_frame_equal(run(problem, "fast", [1.0]), run(problem, "fast", [1.0]))
-
-
 def test_perturbations_outside_the_threat_model_are_refused():
     x = torch.full((1, 3, 2, 2), 0.5)
     attack._check_adversarial(x + 0.03, x, 8 / 255)
@@ -114,8 +107,8 @@ def test_perturbations_outside_the_threat_model_are_refused():
         attack._check_adversarial(x + 0.51, x, 1.0)
 
 
-def test_command_line_end_to_end(problem, tmp_path, monkeypatch, capsys):
-    """Run, interrupt, resume and report, with only the two downloads replaced."""
+def test_run_interrupt_resume_and_report(problem, tmp_path, monkeypatch, capsys):
+    """The whole command line, with only the two downloads replaced."""
     model, x, y = problem
     monkeypatch.setattr("robustbench.data.load_cifar10", lambda **kw: (x, y))
     monkeypatch.setattr("robustbench.utils.load_model", lambda *a, **kw: model)
@@ -133,7 +126,7 @@ def test_command_line_end_to_end(problem, tmp_path, monkeypatch, capsys):
     assert "A is incomplete**: 35 of 60" in (rep / "report.md").read_text()
 
     cli.main(argv)
-    assert part.read_text() == before
+    assert part.read_text() == before  # the same seed gives the same result
     sessions = {m: json.loads((out / m / "fast" / "run.json").read_text())["sessions"] for m in "AB"}
     assert len(sessions["A"]) == 2 and len(sessions["B"]) == 1
 

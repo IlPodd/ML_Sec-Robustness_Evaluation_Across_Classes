@@ -149,7 +149,7 @@ def shared_failures(broken: np.ndarray, labels: np.ndarray) -> tuple[np.ndarray,
 
 
 def build(folder: Path, out: Path) -> str:
-    """Download the data if needed, then write report.md, two tables and three figures."""
+    """Download the data if needed, then write report.md, the tables and the figures."""
     download(folder)
     labels, norms, excluded = load(folder)
     out.mkdir(parents=True, exist_ok=True)
@@ -173,6 +173,7 @@ def build(folder: Path, out: Path) -> str:
         out / "class_curves.csv", float_format="%.4f")
     titles = {n.name: f"{SYMBOL[n.name]}  ({len(n.models)} models)" for n in norms}
     plots.frontier_curves(curves, titles, REFERENCE, out / "class_curves.png")
+    plots.strongest_and_weakest(*curves["Linf"], REFERENCE["Linf"], out / "strongest_and_weakest.png")
     plots.frontier_models(
         {n.name: by_class(n.standing(REFERENCE[n.name]), labels) for n in norms},
         {n.name: f"{SYMBOL[n.name]}, ε = {REFERENCE[n.name]:g}{UNIT[n.name]}  "

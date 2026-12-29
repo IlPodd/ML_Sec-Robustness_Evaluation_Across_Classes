@@ -31,7 +31,7 @@ figcaption{font-size:14px;margin-top:6px}
 code{font-size:.92em}
 #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;
 line-height:1.4;padding:6px 9px;border-radius:4px;white-space:pre-line;max-width:260px;display:none;z-index:9}
-</style><main><h1>timm/resnet18.a3_in1k</h1><p class="muted">200 images, 10 classes, 20 images per class. Without changes, 60% are classified correctly.</p><ul class="findings"><li><strong>Weak even without changes: church</strong>3 of 20 correct, against 65% for the other classes.</li><li><strong>Most harmful everyday change: noise</strong>It breaks 51% of the images that were correct before.</li><li><strong>Classes hit clearly harder than the others</strong>Blur: garbage truck (1 of 10 survive).</li><li><strong>Half of the images fall to an attack of ε = 0.16/255</strong>Changing each pixel by at most 0.06% of its range is enough to fool the model on half of the images that were correct before. This is normal for a model that was not trained against attacks.</li><li><strong>No class is clearly easier to attack than the others</strong>The differences at ε = 0.16/255 could be chance with this many images. A larger --per-class would tell.</li><li><strong>Most common mistake: church taken for monastery</strong>8 of 20 images, without any change.</li></ul><h2>Accuracy per class</h2><p class="muted">Share of images classified correctly, weakest classes first. Darker means more correct. Point at a cell for counts and intervals.</p><div class="scroll"><table><thead><tr><th></th><th></th><th></th><th colspan="4">After an everyday change</th><th colspan="5">Under attack, by ε (×1/255)</th></tr><tr><th scope="col">Class</th><th scope="col">Images</th><th scope="col">unchanged</th><th scope="col">noise</th><th scope="col">blur</th><th scope="col">low contrast</th><th scope="col">JPEG</th><th scope="col">0.25</th><th scope="col">0.5</th><th scope="col">1</th><th scope="col">2</th><th scope="col">4</th></tr></thead><tbody><tr class="all"><th scope="row" title="All images">All images</th><td>200</td><td class="cell" tabindex="0" style="--v:60" data-tip="All images
+</style><main><h1>timm/resnet18.a3_in1k</h1><p class="muted">200 images, 10 classes, 20 images per class. Without changes, 60% are classified correctly.</p><ul class="findings"><li><strong>Weak even without changes: church</strong>3 of 20 correct, against 65% for the other classes.</li><li><strong>Most harmful everyday change: noise</strong>It breaks 51% of the images that were correct before.</li><li><strong>Classes hit clearly harder than the others</strong>Blur: garbage truck (1 of 10 survive).</li><li><strong>Half of the images fall to an attack of ε = 0.16/255</strong>Changing each pixel by at most 0.06% of its range is enough to fool the model on half of the images that were correct before. This is normal for a model that was not trained against attacks.</li><li><strong>No class is clearly easier to attack than the others</strong>The differences at ε = 0.16/255 could be chance with this many images. A larger --per-class would tell.</li><li><strong>Most common mistake: church taken for monastery</strong>8 of 20 images, without any change.</li></ul><h2>Accuracy per class</h2><p class="muted">Share of images classified correctly, weakest classes first. Darker means more correct. Point at a cell for counts and intervals.</p><div class="scroll"><table><thead><tr><th></th><th></th><th></th><th colspan="4">After an everyday change</th><th colspan="3">Under attack, by ε (×1/255)</th></tr><tr><th scope="col">Class</th><th scope="col">Images</th><th scope="col">unchanged</th><th scope="col">noise</th><th scope="col">blur</th><th scope="col">low contrast</th><th scope="col">JPEG</th><th scope="col">0.25</th><th scope="col">0.5</th><th scope="col">1</th></tr></thead><tbody><tr class="all"><th scope="row" title="All images">All images</th><td>200</td><td class="cell" tabindex="0" style="--v:60" data-tip="All images
 unchanged
 120 of 200 correct
 95% interval: 53% to 67%">60%</td><td class="cell" tabindex="0" style="--v:34" data-tip="All images
@@ -54,12 +54,6 @@ attack, ε = 0.5/255
 6 of 200 correct
 95% interval: 1% to 6%">3%</td><td class="cell" tabindex="0" style="--v:0" data-tip="All images
 attack, ε = 1/255
-0 of 200 correct
-95% interval: 0% to 2%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="All images
-attack, ε = 2/255
-0 of 200 correct
-95% interval: 0% to 2%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="All images
-attack, ε = 4/255
 0 of 200 correct
 95% interval: 0% to 2%">0%</td></tr><tr class=""><th scope="row" title="church">church</th><td>20</td><td class="cell" tabindex="0" style="--v:15" data-tip="church
 unchanged
@@ -85,12 +79,6 @@ attack, ε = 0.5/255
 95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="church
 attack, ε = 1/255
 0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="church
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="church
-attack, ε = 4/255
-0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="garbage truck">garbage truck</th><td>20</td><td class="cell" tabindex="0" style="--v:50" data-tip="garbage truck
 unchanged
 10 of 20 correct
@@ -114,12 +102,6 @@ attack, ε = 0.5/255
 0 of 20 correct
 95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="garbage truck
 attack, ε = 1/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="garbage truck
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="garbage truck
-attack, ε = 4/255
 0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="cassette player">cassette player</th><td>20</td><td class="cell" tabindex="0" style="--v:45" data-tip="cassette player
 unchanged
@@ -145,12 +127,6 @@ attack, ε = 0.5/255
 95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="cassette player
 attack, ε = 1/255
 0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="cassette player
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="cassette player
-attack, ε = 4/255
-0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="English springer">English springer</th><td>20</td><td class="cell" tabindex="0" style="--v:50" data-tip="English springer
 unchanged
 10 of 20 correct
@@ -174,12 +150,6 @@ attack, ε = 0.5/255
 0 of 20 correct
 95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="English springer
 attack, ε = 1/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="English springer
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="English springer
-attack, ε = 4/255
 0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="gas pump">gas pump</th><td>20</td><td class="cell" tabindex="0" style="--v:55" data-tip="gas pump
 unchanged
@@ -205,12 +175,6 @@ attack, ε = 0.5/255
 95% interval: 3% to 30%">10%</td><td class="cell" tabindex="0" style="--v:0" data-tip="gas pump
 attack, ε = 1/255
 0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="gas pump
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="gas pump
-attack, ε = 4/255
-0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="chain saw">chain saw</th><td>20</td><td class="cell" tabindex="0" style="--v:60" data-tip="chain saw
 unchanged
 12 of 20 correct
@@ -234,12 +198,6 @@ attack, ε = 0.5/255
 1 of 20 correct
 95% interval: 1% to 24%">5%</td><td class="cell" tabindex="0" style="--v:0" data-tip="chain saw
 attack, ε = 1/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="chain saw
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="chain saw
-attack, ε = 4/255
 0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="parachute">parachute</th><td>20</td><td class="cell" tabindex="0" style="--v:80" data-tip="parachute
 unchanged
@@ -265,12 +223,6 @@ attack, ε = 0.5/255
 95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="parachute
 attack, ε = 1/255
 0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="parachute
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="parachute
-attack, ε = 4/255
-0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="French horn">French horn</th><td>20</td><td class="cell" tabindex="0" style="--v:75" data-tip="French horn
 unchanged
 15 of 20 correct
@@ -294,12 +246,6 @@ attack, ε = 0.5/255
 2 of 20 correct
 95% interval: 3% to 30%">10%</td><td class="cell" tabindex="0" style="--v:0" data-tip="French horn
 attack, ε = 1/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="French horn
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="French horn
-attack, ε = 4/255
 0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="golf ball">golf ball</th><td>20</td><td class="cell" tabindex="0" style="--v:85" data-tip="golf ball
 unchanged
@@ -325,12 +271,6 @@ attack, ε = 0.5/255
 95% interval: 1% to 24%">5%</td><td class="cell" tabindex="0" style="--v:0" data-tip="golf ball
 attack, ε = 1/255
 0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="golf ball
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="golf ball
-attack, ε = 4/255
-0 of 20 correct
 95% interval: 0% to 16%">0%</td></tr><tr class=""><th scope="row" title="tench">tench</th><td>20</td><td class="cell" tabindex="0" style="--v:85" data-tip="tench
 unchanged
 17 of 20 correct
@@ -355,13 +295,7 @@ attack, ε = 0.5/255
 95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="tench
 attack, ε = 1/255
 0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="tench
-attack, ε = 2/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td><td class="cell" tabindex="0" style="--v:0" data-tip="tench
-attack, ε = 4/255
-0 of 20 correct
-95% interval: 0% to 16%">0%</td></tr></tbody></table></div><h2>What the classes are taken for</h2><p class="muted">Mistakes made at least twice, most frequent first.</p><h3>Without changes</h3><div class="scroll"><table class="pairs"><thead><tr><th>Class</th><th style="text-align:left">Taken for</th><th>Images</th></tr></thead><tbody><tr><td class="name">church</td><td class="name">monastery</td><td>8</td></tr><tr><td class="name">garbage truck</td><td class="name">trailer truck</td><td>5</td></tr><tr><td class="name">garbage truck</td><td class="name">moving van</td><td>3</td></tr><tr><td class="name">tench</td><td class="name">coho</td><td>2</td></tr><tr><td class="name">English springer</td><td class="name">English setter</td><td>2</td></tr><tr><td class="name">English springer</td><td class="name">Welsh springer spaniel</td><td>2</td></tr><tr><td class="name">cassette player</td><td class="name">cassette</td><td>2</td></tr><tr><td class="name">cassette player</td><td class="name">tape player</td><td>2</td></tr></tbody></table></div><h3>Under the smallest attack that works</h3><div class="scroll"><table class="pairs"><thead><tr><th>Class</th><th style="text-align:left">Taken for</th><th>Images</th></tr></thead><tbody><tr><td class="name">tench</td><td class="name">barracouta</td><td>9</td></tr><tr><td class="name">garbage truck</td><td class="name">trailer truck</td><td>5</td></tr><tr><td class="name">English springer</td><td class="name">Border collie</td><td>3</td></tr><tr><td class="name">cassette player</td><td class="name">tape player</td><td>3</td></tr><tr><td class="name">tench</td><td class="name">platypus</td><td>2</td></tr><tr><td class="name">cassette player</td><td class="name">cassette</td><td>2</td></tr><tr><td class="name">church</td><td class="name">monastery</td><td>2</td></tr><tr><td class="name">French horn</td><td class="name">combination lock</td><td>2</td></tr></tbody></table></div><h2>How to read this</h2><ul><li>A class is called weak only if a gap this large would be unlikely by chance (Fisher exact test at 5%, corrected for the number of comparisons). Smaller gaps in the table may still be real.</li><li>Everyday changes have the strength of level 2 of 5 in ImageNet-C: noise 0.12, blur scaled to the image size, contrast 0.3, JPEG quality 18.</li><li>An attack looks for the worst change within ε, so it says how the model fails against someone trying to fool it, not how often that happens by accident.</li><li>ε applies to the 160×160 pixels the model receives, after resizing. It is not comparable with results at other sizes, such as CIFAR-10 benchmarks at 32×32.</li><li>Changes below 1/255 are smaller than one step of an ordinary 8-bit image. They measure how close the model is to a mistake, and can disappear when the image is saved.</li><li>The results hold for images like the ones tested.</li></ul><p class="muted">attacks fmn, seed 0, device cpu, classrobust 0.3.0, torch 2.16.0, transformers 5.27.1, autoattack 0.1</p></main><div id="tip" role="tooltip"></div><script>
+95% interval: 0% to 16%">0%</td></tr></tbody></table></div><p class="muted">No image survives the last attack in the table, so larger attacks are left out.</p><h2>What the classes are taken for</h2><p class="muted">Mistakes made at least twice, most frequent first.</p><h3>Without changes</h3><div class="scroll"><table class="pairs"><thead><tr><th>Class</th><th style="text-align:left">Taken for</th><th>Images</th></tr></thead><tbody><tr><td class="name">church</td><td class="name">monastery</td><td>8</td></tr><tr><td class="name">garbage truck</td><td class="name">trailer truck</td><td>5</td></tr><tr><td class="name">garbage truck</td><td class="name">moving van</td><td>3</td></tr><tr><td class="name">tench</td><td class="name">coho</td><td>2</td></tr><tr><td class="name">English springer</td><td class="name">English setter</td><td>2</td></tr><tr><td class="name">English springer</td><td class="name">Welsh springer spaniel</td><td>2</td></tr><tr><td class="name">cassette player</td><td class="name">cassette</td><td>2</td></tr><tr><td class="name">cassette player</td><td class="name">tape player</td><td>2</td></tr></tbody></table></div><h3>Under the smallest attack that works</h3><div class="scroll"><table class="pairs"><thead><tr><th>Class</th><th style="text-align:left">Taken for</th><th>Images</th></tr></thead><tbody><tr><td class="name">tench</td><td class="name">barracouta</td><td>9</td></tr><tr><td class="name">garbage truck</td><td class="name">trailer truck</td><td>5</td></tr><tr><td class="name">English springer</td><td class="name">Border collie</td><td>3</td></tr><tr><td class="name">cassette player</td><td class="name">tape player</td><td>3</td></tr><tr><td class="name">tench</td><td class="name">platypus</td><td>2</td></tr><tr><td class="name">cassette player</td><td class="name">cassette</td><td>2</td></tr><tr><td class="name">church</td><td class="name">monastery</td><td>2</td></tr><tr><td class="name">French horn</td><td class="name">combination lock</td><td>2</td></tr></tbody></table></div><h2>How to read this</h2><ul><li>A class is called weak only if a gap this large would be unlikely by chance (Fisher exact test at 5%, corrected for the number of comparisons). Smaller gaps in the table may still be real.</li><li>Everyday changes have the strength of level 2 of 5 in ImageNet-C: noise 0.12, blur scaled to the image size, contrast 0.3, JPEG quality 18.</li><li>An attack looks for the worst change within ε, so it says how the model fails against someone trying to fool it, not how often that happens by accident.</li><li>ε applies to the 160×160 pixels the model receives, after resizing. It is not comparable with results at other sizes, such as CIFAR-10 benchmarks at 32×32.</li><li>Changes below 1/255 are smaller than one step of an ordinary 8-bit image. They measure how close the model is to a mistake, and can disappear when the image is saved.</li><li>The results hold for images like the ones tested.</li></ul><p class="muted">attacks fmn, seed 0, device cpu, classrobust 0.3.0, torch 2.16.0, transformers 5.27.1, autoattack 0.1</p></main><div id="tip" role="tooltip"></div><script>
 const tip=document.getElementById('tip');
 function show(e){const c=e.target.closest('[data-tip]');if(!c){tip.style.display='none';return}
 tip.textContent=c.dataset.tip;tip.style.display='block';
